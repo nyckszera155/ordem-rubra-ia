@@ -87,12 +87,9 @@ class JJSistema:
             linhas = conteudo.split("\n")
             for linha in linhas:
                 if "Punido:" in linha:
-                    # Pega tudo após "Punido:" e remove caracteres extras e símbolos de texto
                     texto_punido = linha.split("Punido:")[-1].strip()
-                    # Remove arrobas e símbolos comuns de nick se houver (ex: 《 ANGEL 》)
                     nome_procurado = texto_punido.replace("@", "").strip()
                     
-                    # Procura em todos os membros do servidor (compara nome, nick ou se o texto está contido)
                     for m in guild.members:
                         if (
                             nome_procurado.lower() in m.name.lower() or 
@@ -138,7 +135,6 @@ class JJSistema:
             )
             embed.set_footer(text=FOOTER)
             await canal_jj.send(embed=embed)
-
 
     @staticmethod
     async def monitorar_resposta(message: discord.Message):
@@ -738,7 +734,7 @@ Nas próximas páginas serão descritas todas as instruções necessárias para 
         "titulo": "📘 Manual do Recruta — Como se Verificar?",
         "texto": """Caso você seja um Recruta e já esteja dentro do grupo do Exército Brasileiro do Roblox, o próximo passo a ser seguido é o de entrar no grupo do Discord.
 
-**Passo 1:** Entre na página do Roblox. Em seguida, entre no jogo da instituição.
+**Passo 1:** Entre na página do Roblox. Enfim, entre no jogo da instituição.
 **Passo 2:** Agora, arraste sua tela para baixo, encontrando algo parecido com o ícone do Discord ou escrito como "Servidor" e clique nele. Lembrando que deve ter uma conta no Discord, caso não tenha, não conseguirá entrar no servidor.
 **Passo 3:** Agora que já entrou no Discord da instituição, clique no canal chamado "[✓] verificação".
 **Passo 4:** Clique em "Verify with Bloxlink" e logo em seguida irá receber sua patente."""
