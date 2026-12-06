@@ -65,23 +65,36 @@ class JJSistema:
         match_punido = re.search(r"<@&?(\d+)>", conteudo)
         match_jjs = re.search(r"Punição:\s*(\d+)\s*JJ", conteudo, re.IGNORECASE)
 
-        if not match_punido or not match_jjs:
+        if not match_jjs:
             return
 
-        punido_id = int(match_punido.group(1))
         total_jjs = int(match_jjs.group(1))
-
         guild = message.guild
-        membro = guild.get_member(punido_id)
-        
-        if not membro:
-            role = guild.get_role(punido_id)
-            if role:
-                membros_alvo = role.members
+        membros_alvo = []
+
+        if match_punido:
+            alvo_id = int(match_punido.group(1))
+            membro = guild.get_member(alvo_id)
+            if membro:
+                membros_alvo = [membro]
             else:
-                return
-        else:
-            membros_alvo = [membro]
+                role = guild.get_role(alvo_id)
+                if role:
+                    membros_alvo = role.members
+        
+        if not membros_alvo:
+            linha_punido = [l for l in conteudo.split("\n") if "Punido:" in l]
+            if linha_punido:
+                nome_procurado = linha_punido[0].split("Punido:")[-1].strip().replace("@", "").strip()
+                membro_encontrado = discord.utils.find(
+                    lambda m: nome_procurado.lower() in m.name.lower() or (m.nick and nome_procurado.lower() in m.nick.lower()),
+                    guild.members
+                )
+                if membro_encontrado:
+                    membros_alvo = [membro_encontrado]
+
+        if not membros_alvo:
+            return
 
         for alvo in membros_alvo:
             overwrites = {
@@ -611,7 +624,7 @@ Promova um breve aquecimento físico com exercícios coordenados. Lembre-se de i
 *ATENÇÃO PONTUAÇÃO:* atribua 1,0 ponto a cada civil que concluir esta etapa com sucesso.
 
 **11º, 12º e 13º PASSOS: DESAFIOS DE "PARKOUR"**
-Inicie os circuitos de parkour para testar a agilidade dos civis. É essencial explicar claramente as regras aos civis (o que é permitido e proibido, como burlar ou cortar caminho). Informe a duração da atividade (35-40 segundos), os comandos de início e o que deve ser feito ao término do tempo.
+Inicie os circuitos de parkour para testar a agilidade dos civis. É essencial explicar claramente as regras aos civis (o que é permitido e proibido, como burlar ou cortar caminho). Informe a duração da atividade (35-40 segundos), os comandos de início e o que debe ser feito ao término do tempo.
 *ATENÇÃO PONTUAÇÃO:* atribua 1,0 ponto a cada civil que concluir cada "parkour" com sucesso."""
     },
     "Passo 14 ao 17: Volver, Gramática e Notas": {
@@ -1713,7 +1726,6 @@ async def on_ready():
 async def on_message(message: discord.Message):
     await bot.process_commands(message)
 
-    # Monitora canal de relatórios para criar os JJ's e monitora respostas nos canais privados
     await JJSistema.processar_relatorio(message)
     await JJSistema.monitorar_resposta(message)
 
