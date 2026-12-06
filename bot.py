@@ -26,6 +26,162 @@ COR_SANGUE = discord.Color.from_rgb(180, 0, 0)
 
 
 # ==============================
+# 🏋️ SISTEMA DE JJ'S (PUNIÇÕES)
+# ==============================
+JJ_SESSOES = {}
+
+class JJView(discord.ui.View):
+    def __init__(self, total_jjs: int, user_id: int):
+        super().__init__(timeout=None)
+        self.total_jjs = total_jjs
+        self.user_id = user_id
+
+    @discord.ui.select(
+        placeholder="Selecione o formato correto do JJ...",
+        options=[
+            discord.SelectOption(label="UM!", description="Formato correto: UM!", value="UM!"),
+            discord.SelectOption(label="um!", description="Errado (minúsculo)", value="errado1"),
+            discord.SelectOption(label="UM", description="Errado (sem exclamação)", value="errado2"),
+        ]
+    )
+    async def select_callback(self, interaction: discord.Interaction, select: discord.ui.Select):
+        if interaction.user.id != self.user_id:
+            await interaction.response.send_message("❌ Este menu não é para você.", ephemeral=True)
+            return
+        
+        if select.values[0] == "UM!":
+            await interaction.response.send_message("✅ Correto! Continue enviando os JJ's no chat.", ephemeral=True)
+        else:
+            await interaction.response.send_message("❌ Incorreto! O formato padrão deve ser maiúsculo e com ponto de exclamação (Ex: `UM!`).", ephemeral=True)
+
+class JJSistema:
+    @staticmethod
+    async def processar_relatorio(message: discord.Message):
+        if message.channel.id != 1560019587691581501:
+            return
+
+        conteudo = message.content
+
+        match_punido = re.search(r"<@&?(\d+)>", conteudo)
+        match_jjs = re.search(r"Punição:\s*(\d+)\s*JJ", conteudo, re.IGNORECASE)
+
+        if not match_punido or not match_jjs:
+            return
+
+        punido_id = int(match_punido.group(1))
+        total_jjs = int(match_jjs.group(1))
+
+        guild = message.guild
+        membro = guild.get_member(punido_id)
+        
+        if not membro:
+            role = guild.get_role(punido_id)
+            if role:
+                membros_alvo = role.members
+            else:
+                return
+        else:
+            membros_alvo = [membro]
+
+        for alvo in membros_alvo:
+            overwrites = {
+                guild.default_role: discord.PermissionOverwrite(read_messages=False),
+                alvo: discord.PermissionOverwrite(read_messages=True, send_messages=True),
+                guild.me: discord.PermissionOverwrite(read_messages=True, send_messages=True, manage_channels=True)
+            }
+
+            canal_jj = await guild.create_text_channel(
+                name=f"punicao-{alvo.name}",
+                overwrites=overwrites,
+                reason="Sistema automatizado de punição JJ"
+            )
+
+            JJ_SESSOES[alvo.id] = {
+                "canal_id": canal_jj.id,
+                "total": total_jjs,
+                "atual": 0
+            }
+
+            embed = discord.Embed(
+                title="🏋️ Painel de Punição — Jumping Jacks",
+                description=(
+                    f"Olá {alvo.mention},\n\n"
+                    f"Você recebeu uma punição de **{total_jjs} JJ's**.\n"
+                    f"Envie os números corretamente no chat (Ex: `UM!`, `DOIS!`, `TRÊS!`).\n\n"
+                    f"⚠️ **Atenção:** Se errar a gramática ou o formato, sua mensagem será apagada, "
+                    f"você receberá um menu de ajuda e levará um **mute de 5 segundos**!"
+                ),
+                color=COR_SANGUE
+            )
+            embed.set_footer(text=FOOTER)
+            await canal_jj.send(embed=embed)
+
+    @staticmethod
+    async def monitorar_resposta(message: discord.Message):
+        if message.author.bot:
+            return
+
+        user_id = message.author.id
+        if user_id not in JJ_SESSOES:
+            return
+
+        sessao = JJ_SESSOES[user_id]
+        if message.channel.id != sessao["canal_id"]:
+            return
+
+        texto = message.content.strip()
+        padrao_valido = re.compile(r"^[A-ZÇÃÕÉÊÍÓÔÚ]+\!$")
+
+        if not padrao_valido.match(texto):
+            try:
+                await message.delete()
+            except Exception:
+                pass
+
+            try:
+                await message.author.timeout(datetime.timedelta(seconds=5), reason="Erro na execução dos JJ's")
+            except Exception:
+                pass
+
+            view = JJView(sessao["total"], user_id)
+            embed = discord.Embed(
+                title="❌ Formato Incorreto!",
+                description="Você errou o formato do JJ. Utilize o menu abaixo para relembrar como deve ser feito:",
+                color=discord.Color.red()
+            )
+            msg_aviso = await message.channel.send(embed=embed, view=view)
+            
+            await asyncio.sleep(5)
+            try:
+                await msg_aviso.delete()
+            except Exception:
+                pass
+            return
+
+        sessao["atual"] += 1
+        restantes = sessao["total"] - sessao["atual"]
+
+        if restantes > 0:
+            await message.channel.send(f"✅ (`{sessao['atual']}/{sessao['total']}`) Restam {restantes} JJ's.", delete_after=3)
+        else:
+            await message.add_reaction("✅")
+            concluido_embed = discord.Embed(
+                title="🎉 Punição Concluída!",
+                description="Você concluiu todos os seus Jumping Jacks com sucesso. Este canal será fechado em breve.",
+                color=discord.Color.green()
+            )
+            await message.channel.send(embed=concluido_embed)
+            
+            del JJ_SESSOES[user_id]
+
+            await asyncio.sleep(10)
+            try:
+                await message.channel.delete(reason="Punição concluída com sucesso.")
+            except Exception:
+                pass
+
+
+# ==============================
 # 📋 DADOS DOS PERCURSOS
 # ==============================
 PERCURSOS = {
@@ -652,7 +808,7 @@ VI - Banimento por IP.
         "titulo": "📘 Manual do Recruta — Capacitação de Patente",
         "texto": """A Capacitação de Patente (CP) é o período obrigatório que o militar deve cumprir antes de estar apto a uma nova promoção, desde que seja aprovado nos treinamentos exigidos. Ela existe para manter equilíbrio nas promoções e garantir tempo suficiente para o desenvolvimento das habilidades necessárias à patente atual.
 
-A CP é contada em tempo corrido: cada dia representa 24 horas após a publicação do relatório oficial. Após ser promovido, o militar deve cumprir a quantidade mínima de recrutamentos exigida para sua nova patente. Essa contagem é acumulativa, ou seja, não reinicia a cada promoção — apenas continua a partir do número já alcançado.
+A CP é contada em tempo corrido: cada dia representa 24 horas após a publicação do relatório oficial. Após ser promovido, o militar deve cumprir a quantidade mínima de recrutamentos exigida para sua nova patente. Esta contagem é acumulativa, ou seja, não reinicia a cada promoção — apenas continua a partir do número já alcançado.
 
 As CP's são zeradas no momento da promoção, reiniciando automaticamente o tempo necessário para a próxima progressão.
 
@@ -680,7 +836,7 @@ Realização de denúncias; Respostas de dúvidas; Solicitação de evidências 
 *Para realizar uma abertura de tíquete de denúncias, basta vir na aba "Solicitar Suporte" > "[🎫] abrir-tiquete". E, abrir ademais opções dentro do canal no "Ticket Tool", mostrando 4 categorias de aberturas, basta clicar em "Denúncias".*
 
 **2. Privado de um membro da Secretária Geral do Exército**
-Basta entrar em contato com algum membro da Secretária, que eles podem te atender via privado para pegar todas suas denúncias. Lembrando que não podem conversar com Oficial em privado devido ao Artigo 17, mas qualquer outro que não seja Oficial, de preferência da Secretária Geral do Exército, irão ajudar muito vocês.
+Basta entrar em contato com algum membro da Secretaria, que eles podem te atender via privado para pegar todas suas denúncias. Lembrando que não podem conversar com Oficial em privado devido ao Artigo 17, mas qualquer outro que não seja Oficial, de preferência da Secretária Geral do Exército, irão ajudar muito vocês.
 
 **3. Blox.Report**
 O Blox.Report é um novo método utilizado recentemente em nosso servidor, disponível para Cabos, Graduados e booster's do servidor. Portanto, caso tenha alguma denúncia, pode mandar para essas pessoas citadas, que eles poderão encaminhar através do BloxReport."""
@@ -1220,7 +1376,7 @@ A Escola Preparatória de Cadetes do Exército tem como missão preparar futuros
     "Funções": {
         "titulo": "📋 Tarefas — Funções",
         "texto": """**Investidores**
-A Equipe Investidores é responsável por organizar diversos eventos no Exército Brasileiro, como esconde-esconde, parkour 1v1, torre 2v2 e combate entre militares. Essas atividades têm como objetivo promover a interação, o desenvolvimento físico e o espírito de equipe entre os participantes.
+A Equipe Investidores é responsável por organizar diversos eventos no Exército Brasileiro, como esconde-esconde, parkour 1v1, torre 2v2 e combate entre militares. Estas atividades têm como objetivo promover a interação, o desenvolvimento físico e o espírito de equipe entre os participantes.
 
 **SCI - Setor de Comunicação Institucional**
 O Setor de Comunicação Institucional é um jornal criado para compartilhar notícias e conteúdos informativos de maneira renovada. Seu objetivo é manter o Exército Brasileiro bem informado, promovendo a união e o crescimento da instituição por meio da disseminação de informações relevantes para toda a comunidade."""
@@ -1491,17 +1647,13 @@ def construir_embed_dropdown(config: dict) -> discord.Embed:
         timestamp=datetime.datetime.now(datetime.timezone.utc),
     )
     embed.set_footer(text=FOOTER)
-    # Nenhum aviso extra adicionado. Se não tem opções, fica apenas o texto.
     return embed
 
 
 def construir_view_dropdown(cid: str, config: dict) -> discord.ui.View:
     view = discord.ui.View(timeout=None)
-    
-    # Só adiciona o menu dropdown se existirem opções configuradas.
     if config.get("opcoes"):
         view.add_item(CustomDropdown(cid, config["placeholder"], config["opcoes"]))
-        
     return view
 
 
@@ -1536,7 +1688,6 @@ async def setup_hook():
     for cid, config in dados.items():
         try:
             view = construir_view_dropdown(cid, config)
-            # Se a view tiver itens, registra para não expirar
             if len(view.children) > 0:
                 bot.add_view(view)
             print(f"✅ Dropdown persistente registrado: {cid}")
@@ -1556,6 +1707,15 @@ async def on_ready():
         print(f"✅ {len(synced)} comandos slash sincronizados.")
     except Exception as e:
         print(f"❌ Erro ao sincronizar slash commands: {e}")
+
+
+@bot.event
+async def on_message(message: discord.Message):
+    await bot.process_commands(message)
+
+    # Monitora canal de relatórios para criar os JJ's e monitora respostas nos canais privados
+    await JJSistema.processar_relatorio(message)
+    await JJSistema.monitorar_resposta(message)
 
 
 # ==============================
@@ -2527,7 +2687,6 @@ async def dropdown_create(
     config["message_id"] = msg.id
     salvar_dropdowns(dados)
     
-    # Salva a view apenas se ela tiver itens
     if len(view.children) > 0:
         bot.add_view(view)
 
