@@ -62,9 +62,7 @@ class JJSistema:
 
         conteudo = message.content
 
-        match_punido = re.search(r"<@&?(\d+)>", conteudo)
         match_jjs = re.search(r"Punição:\s*(\d+)\s*JJ", conteudo, re.IGNORECASE)
-
         if not match_jjs:
             return
 
@@ -72,6 +70,8 @@ class JJSistema:
         guild = message.guild
         membros_alvo = []
 
+        # 1. Tenta extrair menção interativa normal (<@ID> ou <@&ID>)
+        match_punido = re.search(r"<@&?(\d+)>", conteudo)
         if match_punido:
             alvo_id = int(match_punido.group(1))
             membro = guild.get_member(alvo_id)
@@ -81,17 +81,27 @@ class JJSistema:
                 role = guild.get_role(alvo_id)
                 if role:
                     membros_alvo = role.members
-        
+
+        # 2. Se não achou por menção interativa, procura pelo texto na linha "Punido:"
         if not membros_alvo:
-            linha_punido = [l for l in conteudo.split("\n") if "Punido:" in l]
-            if linha_punido:
-                nome_procurado = linha_punido[0].split("Punido:")[-1].strip().replace("@", "").strip()
-                membro_encontrado = discord.utils.find(
-                    lambda m: nome_procurado.lower() in m.name.lower() or (m.nick and nome_procurado.lower() in m.nick.lower()),
-                    guild.members
-                )
-                if membro_encontrado:
-                    membros_alvo = [membro_encontrado]
+            linhas = conteudo.split("\n")
+            for linha in linhas:
+                if "Punido:" in linha:
+                    # Pega tudo após "Punido:" e remove caracteres extras e símbolos de texto
+                    texto_punido = linha.split("Punido:")[-1].strip()
+                    # Remove arrobas e símbolos comuns de nick se houver (ex: 《 ANGEL 》)
+                    nome_procurado = texto_punido.replace("@", "").strip()
+                    
+                    # Procura em todos os membros do servidor (compara nome, nick ou se o texto está contido)
+                    for m in guild.members:
+                        if (
+                            nome_procurado.lower() in m.name.lower() or 
+                            (m.nick and nome_procurado.lower() in m.nick.lower()) or
+                            nome_procurado.lower() in m.display_name.lower()
+                        ):
+                            membros_alvo = [m]
+                            break
+                    break
 
         if not membros_alvo:
             return
@@ -128,6 +138,7 @@ class JJSistema:
             )
             embed.set_footer(text=FOOTER)
             await canal_jj.send(embed=embed)
+
 
     @staticmethod
     async def monitorar_resposta(message: discord.Message):
