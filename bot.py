@@ -56,85 +56,93 @@ class JJView(discord.ui.View):
 
 class JJSistema:
     @staticmethod
-    async def processar_relatorio(message: discord.Message):
-        if message.channel.id != 1560019587691581501:
-            return
+async def processar_relatorio(message: discord.Message):
+    if message.channel.id != 1560019587691581501:
+        return
 
-        conteudo = message.content
+    conteudo = message.content
 
-        match_jjs = re.search(r"Punição:\s*(\d+)\s*JJ", conteudo, re.IGNORECASE)
-        if not match_jjs:
-            return
+    match_jjs = re.search(r"Punição:\s*(\d+)\s*JJ", conteudo, re.IGNORECASE)
+    if not match_jjs:
+        return
 
-        total_jjs = int(match_jjs.group(1))
-        guild = message.guild
-        membros_alvo = []
+    total_jjs = int(match_jjs.group(1))
+    guild = message.guild
+    membros_alvo = []
 
-        # 1. Tenta extrair menção interativa normal (<@ID> ou <@&ID>)
-        match_punido = re.search(r"<@&?(\d+)>", conteudo)
-        if match_punido:
-            alvo_id = int(match_punido.group(1))
-            membro = guild.get_member(alvo_id)
-            if membro:
-                membros_alvo = [membro]
-            else:
-                role = guild.get_role(alvo_id)
-                if role:
-                    membros_alvo = role.members
+    # Pega APENAS a linha que contém "Punido:"
+    linhas = conteudo.split("\n")
+    linha_punido = None
+    for linha in linhas:
+        if re.search(r"Punido\s*:", linha, re.IGNORECASE):
+            linha_punido = linha
+            break
 
-        # 2. Se não achou por menção interativa, procura pelo texto na linha "Punido:"
-        if not membros_alvo:
-            linhas = conteudo.split("\n")
-            for linha in linhas:
-                if "Punido:" in linha:
-                    texto_punido = linha.split("Punido:")[-1].strip()
-                    nome_procurado = texto_punido.replace("@", "").strip()
-                    
-                    for m in guild.members:
-                        if (
-                            nome_procurado.lower() in m.name.lower() or 
-                            (m.nick and nome_procurado.lower() in m.nick.lower()) or
-                            nome_procurado.lower() in m.display_name.lower()
-                        ):
-                            membros_alvo = [m]
-                            break
+    if not linha_punido:
+        return
+
+    # Tenta extrair menção (<@ID>) APENAS dentro da linha do Punido
+    match_mencao = re.search(r"<@&?(\d+)>", linha_punido)
+    if match_mencao:
+        alvo_id = int(match_mencao.group(1))
+        membro = guild.get_member(alvo_id)
+        if membro:
+            membros_alvo = [membro]
+        else:
+            role = guild.get_role(alvo_id)
+            if role:
+                membros_alvo = role.members
+
+    # Se não achou por menção, busca por nome/nick na linha do Punido
+    if not membros_alvo:
+        texto_punido = re.split(r"Punido\s*:", linha_punido, flags=re.IGNORECASE)[-1].strip()
+        nome_procurado = texto_punido.replace("@", "").strip()
+
+        if nome_procurado:
+            for m in guild.members:
+                if (
+                    nome_procurado.lower() in m.name.lower() or
+                    (m.nick and nome_procurado.lower() in m.nick.lower()) or
+                    nome_procurado.lower() in m.display_name.lower()
+                ):
+                    membros_alvo = [m]
                     break
 
-        if not membros_alvo:
-            return
+    if not membros_alvo:
+        return
 
-        for alvo in membros_alvo:
-            overwrites = {
-                guild.default_role: discord.PermissionOverwrite(read_messages=False),
-                alvo: discord.PermissionOverwrite(read_messages=True, send_messages=True),
-                guild.me: discord.PermissionOverwrite(read_messages=True, send_messages=True, manage_channels=True)
-            }
+    for alvo in membros_alvo:
+        overwrites = {
+            guild.default_role: discord.PermissionOverwrite(read_messages=False),
+            alvo: discord.PermissionOverwrite(read_messages=True, send_messages=True),
+            guild.me: discord.PermissionOverwrite(read_messages=True, send_messages=True, manage_channels=True)
+        }
 
-            canal_jj = await guild.create_text_channel(
-                name=f"punicao-{alvo.name}",
-                overwrites=overwrites,
-                reason="Sistema automatizado de punição JJ"
-            )
+        canal_jj = await guild.create_text_channel(
+            name=f"punicao-{alvo.name}",
+            overwrites=overwrites,
+            reason="Sistema automatizado de punição JJ"
+        )
 
-            JJ_SESSOES[alvo.id] = {
-                "canal_id": canal_jj.id,
-                "total": total_jjs,
-                "atual": 0
-            }
+        JJ_SESSOES[alvo.id] = {
+            "canal_id": canal_jj.id,
+            "total": total_jjs,
+            "atual": 0
+        }
 
-            embed = discord.Embed(
-                title="🏋️ Painel de Punição — Jumping Jacks",
-                description=(
-                    f"Olá {alvo.mention},\n\n"
-                    f"Você recebeu uma punição de **{total_jjs} JJ's**.\n"
-                    f"Envie os números corretamente no chat (Ex: `UM!`, `DOIS!`, `TRÊS!`).\n\n"
-                    f"⚠️ **Atenção:** Se errar a gramática ou o formato, sua mensagem será apagada, "
-                    f"você receberá um menu de ajuda e levará um **mute de 5 segundos**!"
-                ),
-                color=COR_SANGUE
-            )
-            embed.set_footer(text=FOOTER)
-            await canal_jj.send(embed=embed)
+        embed = discord.Embed(
+            title="🏋️ Painel de Punição — Jumping Jacks",
+            description=(
+                f"Olá {alvo.mention},\n\n"
+                f"Você recebeu uma punição de **{total_jjs} JJ's**.\n"
+                f"Envie os números corretamente no chat (Ex: `UM!`, `DOIS!`, `TRÊS!`).\n\n"
+                f"⚠️ **Atenção:** Se errar a gramática ou o formato, sua mensagem será apagada, "
+                f"você receberá um menu de ajuda e levará um **mute de 5 segundos**!"
+            ),
+            color=COR_SANGUE
+        )
+        embed.set_footer(text=FOOTER)
+        await canal_jj.send(embed=embed)
 
     @staticmethod
     async def monitorar_resposta(message: discord.Message):
