@@ -58,7 +58,6 @@ class JJSistema:
     @staticmethod
     async def processar_relatorio(message: discord.Message):
         if message.channel.id != 1560019587691581501:
-                if message.channel.id != 1560019587691581501:
             return
 
         conteudo = message.content
