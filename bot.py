@@ -56,9 +56,9 @@ class JJView(discord.ui.View):
 
 class JJSistema:
     @staticmethod
-       async def processar_relatorio(message: discord.Message):
+    async def processar_relatorio(message: discord.Message):
         if message.channel.id != 1560019587691581501:
-        return
+            return
 
     conteudo = message.content
 
