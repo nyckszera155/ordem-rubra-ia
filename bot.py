@@ -58,21 +58,23 @@ class JJSistema:
     @staticmethod
     async def processar_relatorio(message: discord.Message):
         if message.channel.id != 1560019587691581501:
+                if message.channel.id != 1560019587691581501:
             return
 
-    conteudo = message.content
+        conteudo = message.content
 
-    match_jjs = re.search(r"Punição:\s*(\d+)\s*JJ", conteudo, re.IGNORECASE)
-    if not match_jjs:
-        return
+        match_jjs = re.search(r"Punição:\s*(\d+)\s*JJ", conteudo, re.IGNORECASE)
+        if not match_jjs:
+            return
 
-    total_jjs = int(match_jjs.group(1))
-    guild = message.guild
-    membros_alvo = []
+        total_jjs = int(match_jjs.group(1))
+        guild = message.guild
+        membros_alvo = []
 
-    # Pega APENAS a linha que contém "Punido:"
-    linhas = conteudo.split("\n")
-    linha_punido = None
+        # Pega APENAS a linha que contém "Punido:"
+        linhas = conteudo.split("\n")
+        linha_punido = None
+        
     for linha in linhas:
         if re.search(r"Punido\s*:", linha, re.IGNORECASE):
             linha_punido = linha
