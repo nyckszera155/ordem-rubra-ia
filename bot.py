@@ -141,6 +141,12 @@ class JJSistema:
             embed.set_footer(text=FOOTER)
             await canal_jj.send(embed=embed)
 
+            # Notificação no PV ao receber a punição
+            try:
+                await alvo.send("📣 você recebeu uma punição no servidor da FEr")
+            except discord.Forbidden:
+                pass
+
     @staticmethod
     async def monitorar_resposta(message: discord.Message):
         if message.author.bot:
@@ -196,6 +202,12 @@ class JJSistema:
                 color=discord.Color.green()
             )
             await message.channel.send(embed=concluido_embed)
+
+            # Notificação no PV ao terminar a punição
+            try:
+                await message.author.send("⭐️ Você terminou sua punição")
+            except discord.Forbidden:
+                pass
 
             del JJ_SESSOES[user_id]
 
