@@ -24,14 +24,16 @@ ARQUIVO_ENTRADA_SAIDA = "entrada_saida.json"
 ARQUIVO_ECONOMIA = "economia.json"
 ARQUIVO_CASAMENTOS = "casamentos.json"
 ARQUIVO_DAILY = "daily.json"
+ARQUIVO_AUTOROLE = "autorole.json"
 
 FOOTER = "Configurado por Baby (nyck)"
 COR_SANGUE = discord.Color.from_rgb(180, 0, 0)
 
 ADMIN_ECONOMIA_ID = 1325269142122659880
+CARGO_CANDIDATO_ID = 1518334879715168348
 
 # ==============================
-# NÚMEROS POR EXTENSO (ORDEM CORRETA)
+# NÚMEROS POR EXTENSO
 # ==============================
 NUMEROS_JJ = [
     "UM", "DOIS", "TRÊS", "QUATRO", "CINCO",
@@ -46,9 +48,8 @@ NUMEROS_JJ = [
     "QUARENTA E SEIS", "QUARENTA E SETE", "QUARENTA E OITO", "QUARENTA E NOVE", "CINQUENTA",
 ]
 
-
 # ==============================
-# 🏋️ SISTEMA DE JJ'S (PUNIÇÕES)
+# 🏋️ SISTEMA DE JJ'S
 # ==============================
 JJ_SESSOES = {}
 
@@ -91,7 +92,7 @@ class JJSistema:
 
         conteudo = message.content
 
-        match_jjs = re.search(r"Punição:\s*(\d+)\s*JJ", conteudo, re.IGNORECASE)
+        match_jjs = re.search(r"Puni[çc][ãa]o\s*:?\s*(\d+)\s*JJ", conteudo, re.IGNORECASE)
         if not match_jjs:
             return
 
@@ -146,11 +147,15 @@ class JJSistema:
                 guild.me: discord.PermissionOverwrite(read_messages=True, send_messages=True, manage_channels=True)
             }
 
-            canal_jj = await guild.create_text_channel(
-                name=f"punicao-{alvo.name}",
-                overwrites=overwrites,
-                reason="Sistema automatizado de punição JJ"
-            )
+            try:
+                canal_jj = await guild.create_text_channel(
+                    name=f"punicao-{alvo.name}",
+                    overwrites=overwrites,
+                    reason="Sistema automatizado de punição JJ"
+                )
+            except Exception as e:
+                print(f"[JJ] erro ao criar canal: {e}")
+                continue
 
             JJ_SESSOES[alvo.id] = {
                 "canal_id": canal_jj.id,
@@ -169,12 +174,15 @@ class JJSistema:
                     f"⚠️ **Atenção:**\n"
                     f"• Os números devem estar em **ordem correta** (UM!, DOIS!, TRÊS!...)\n"
                     f"• Formato obrigatório: **MAIÚSCULO + !** (Ex: `UM!`, `DOIS!`, `TRÊS!`)\n"
-                    f"• Errar o número ou a ordem fará sua mensagem ser apagada e levará um **mute de 5 segundos**!"
+                    f"• Errar o número ou a ordem fará sua mensagem ser apagada!"
                 ),
                 color=COR_SANGUE
             )
             embed.set_footer(text=FOOTER)
-            await canal_jj.send(embed=embed)
+            try:
+                await canal_jj.send(embed=embed)
+            except Exception as e:
+                print(f"[JJ] erro ao enviar embed: {e}")
 
             try:
                 await alvo.send("📣 Você recebeu uma punição de JJ's no servidor. Acesse o canal de punição!")
@@ -195,18 +203,14 @@ class JJSistema:
             return
 
         texto = message.content.strip()
-
-        # Verifica formato: MAIÚSCULO + ! no final
         padrao_valido = re.compile(r"^[A-ZÇÃÕÉÊÍÓÔÚ\s]+\!$")
-
-        # Texto sem o "!" para comparar com a lista
         texto_sem_exclamacao = texto.rstrip("!")
 
-        # Número esperado neste momento
         indice_esperado = sessao["atual"]
+        if indice_esperado >= len(NUMEROS_JJ):
+            return
         numero_esperado = NUMEROS_JJ[indice_esperado]
 
-        # Verifica se está no formato correto E se é o número certo na ordem certa
         formato_ok = bool(padrao_valido.match(texto))
         numero_ok = texto_sem_exclamacao.upper() == numero_esperado.upper()
 
@@ -216,16 +220,11 @@ class JJSistema:
             except Exception:
                 pass
 
-            try:
-                await message.author.timeout(datetime.timedelta(seconds=5), reason="Erro na execução dos JJ's")
-            except Exception:
-                pass
-
             proximo = NUMEROS_JJ[indice_esperado]
             view = JJView(sessao["total"], user_id, proximo)
 
             if not formato_ok:
-                motivo = f"❌ Formato incorreto! Use maiúsculo com `!` no final."
+                motivo = "❌ Formato incorreto! Use maiúsculo com `!` no final."
             else:
                 motivo = f"❌ Número errado ou fora de ordem! O esperado era `{numero_esperado}!`."
 
@@ -278,7 +277,6 @@ class JJSistema:
             except Exception:
                 pass
 
-
 # ==============================
 # 💰 FUNÇÕES DE ECONOMIA
 # ==============================
@@ -288,26 +286,21 @@ def carregar_economia():
             return json.load(f)
     return {}
 
-
 def salvar_economia(dados):
     with open(ARQUIVO_ECONOMIA, "w", encoding="utf-8") as f:
         json.dump(dados, f, indent=2, ensure_ascii=False)
 
-
 def get_saldo(user_id: int) -> int:
     dados = carregar_economia()
     return dados.get(str(user_id), 0)
-
 
 def set_saldo(user_id: int, valor: int):
     dados = carregar_economia()
     dados[str(user_id)] = max(0, valor)
     salvar_economia(dados)
 
-
 def add_saldo(user_id: int, valor: int):
     set_saldo(user_id, get_saldo(user_id) + valor)
-
 
 def carregar_casamentos():
     if os.path.exists(ARQUIVO_CASAMENTOS):
@@ -315,11 +308,9 @@ def carregar_casamentos():
             return json.load(f)
     return {}
 
-
 def salvar_casamentos(dados):
     with open(ARQUIVO_CASAMENTOS, "w", encoding="utf-8") as f:
         json.dump(dados, f, indent=2, ensure_ascii=False)
-
 
 def carregar_daily():
     if os.path.exists(ARQUIVO_DAILY):
@@ -327,11 +318,57 @@ def carregar_daily():
             return json.load(f)
     return {}
 
-
 def salvar_daily(dados):
     with open(ARQUIVO_DAILY, "w", encoding="utf-8") as f:
         json.dump(dados, f, indent=2, ensure_ascii=False)
 
+# ==============================
+# 🏷️ AUTOROLE — CANDIDATO
+# ==============================
+def carregar_autorole():
+    if os.path.exists(ARQUIVO_AUTOROLE):
+        with open(ARQUIVO_AUTOROLE, "r", encoding="utf-8") as f:
+            return json.load(f)
+    return {}
+
+def salvar_autorole(dados):
+    with open(ARQUIVO_AUTOROLE, "w", encoding="utf-8") as f:
+        json.dump(dados, f, indent=2, ensure_ascii=False)
+
+def tem_cargo_maior_que(guild: discord.Guild, cargo_alvo_id: int, membro: discord.Member) -> bool:
+    alvo = guild.get_role(cargo_alvo_id)
+    if not alvo:
+        return False
+    for r in membro.roles:
+        if r.id in (guild.default_role.id, cargo_alvo_id):
+            continue
+        if r.position > alvo.position:
+            return True
+    return False
+
+async def aplicar_autorole_candidato(membro: discord.Member, origem: str = "primeira_mensagem"):
+    guild = membro.guild
+    if membro.bot:
+        return
+    cargo = guild.get_role(CARGO_CANDIDATO_ID)
+    if not cargo:
+        return
+
+    if tem_cargo_maior_que(guild, CARGO_CANDIDATO_ID, membro):
+        if cargo in membro.roles:
+            try:
+                await membro.remove_roles(cargo, reason=f"Autorole ({origem}): recebeu cargo maior")
+                print(f"[autorole] {membro} | removido Candidato ({origem})")
+            except discord.Forbidden:
+                print(f"[autorole] sem permissão para remover Candidato de {membro}")
+        return
+
+    if cargo not in membro.roles:
+        try:
+            await membro.add_roles(cargo, reason=f"Autorole ({origem})")
+            print(f"[autorole] {membro} | + Candidato ({origem})")
+        except discord.Forbidden:
+            print(f"[autorole] sem permissão para dar Candidato a {membro}")
 
 # ==============================
 # 📋 DADOS DOS PERCURSOS
@@ -386,13 +423,11 @@ CAPACITACAO = {
     ],
 }
 
-
 def formatar_linha_cp(item):
     texto = f"▪️ **{item['cargo']}** = {item['dias']}"
     if item["detalhe"]:
         texto += f" ({item['detalhe']})"
     return texto
-
 
 HIERARQUIA = {
     "[GOV] Governo Federal「🔰」": ["[Pres] Presidente", "[V-Pres] Vice-Presidente"],
@@ -418,13 +453,11 @@ HIERARQUIA = {
     "[PR] Praças「🇧🇷」": ["[Cb] Cabo", "[Sd] Soldado", "[Rcr] Recruta"],
 }
 
-
 def montar_texto_hierarquia():
     blocos = []
     for grupo, cargos in HIERARQUIA.items():
         blocos.append(f"**| {grupo} |**\n" + "\n".join(cargos))
     return "\n\n".join(blocos)
-
 
 REQUISITOS = {
     "BFEr": {
@@ -481,10 +514,8 @@ REQUISITOS = {
     },
 }
 
-
 def formatar_lista_req(itens):
     return "\n".join(f"▪️ {item}" for item in itens)
-
 
 LEMA_TEXTO = (
     "A cada alvorada, eis que o Sol se ergue, majestoso e tingido de carmesim, "
@@ -640,7 +671,6 @@ VEDACAO_DADOS = {
     "Capítulo IV — Direitos e Sanções": {"titulo": "🚫 Vedação — Capítulo IV", "texto": "Classificação, agravantes e uniformidade."},
 }
 
-
 def embed_info(titulo: str, descricao: str, cor: discord.Color = COR_SANGUE):
     embed = discord.Embed(
         title=titulo,
@@ -651,7 +681,6 @@ def embed_info(titulo: str, descricao: str, cor: discord.Color = COR_SANGUE):
     embed.set_footer(text=FOOTER)
     return embed
 
-
 # ==============================
 # SISTEMA DE WARNINGS
 # ==============================
@@ -661,11 +690,9 @@ def carregar_warnings():
             return json.load(f)
     return {}
 
-
 def salvar_warnings(dados):
     with open(ARQUIVO_WARN, "w", encoding="utf-8") as f:
         json.dump(dados, f, indent=2, ensure_ascii=False)
-
 
 # ==============================
 # SISTEMA DE DROPDOWNS
@@ -676,15 +703,13 @@ def carregar_dropdowns():
             return json.load(f)
     return {}
 
-
 def salvar_dropdowns(dados):
     with open(ARQUIVO_DROPDOWNS, "w", encoding="utf-8") as f:
         json.dump(dados, f, indent=2, ensure_ascii=False)
 
-
 def gerar_id_dropdown():
-    return f"dd_{int(datetime.datetime.now(datetime.timezone.utc).timestamp() * 1000)}"
-
+    import uuid
+    return f"dd_{uuid.uuid4().hex[:12]}"
 
 # ==============================
 # SISTEMA DE ENTRADA / SAÍDA
@@ -695,11 +720,9 @@ def carregar_entrada_saida():
             return json.load(f)
     return {}
 
-
 def salvar_entrada_saida(dados):
     with open(ARQUIVO_ENTRADA_SAIDA, "w", encoding="utf-8") as f:
         json.dump(dados, f, indent=2, ensure_ascii=False)
-
 
 # ==============================
 # CLASSES DE DROPDOWN
@@ -792,7 +815,6 @@ def construir_view_dropdown(cid: str, config: dict) -> discord.ui.View:
         view.add_item(CustomDropdown(cid, config["placeholder"], config["opcoes"]))
     return view
 
-
 # ==============================
 # CONFIGURAÇÃO DO BOT
 # ==============================
@@ -801,7 +823,6 @@ intents.message_content = True
 intents.members = True
 
 bot = commands.Bot(command_prefix='!', intents=intents)
-
 
 # ==============================
 # VIEWS DOS MENUS
@@ -840,8 +861,6 @@ def make_select_view(custom_id, dados_dict, placeholder, emoji, timeout=None):
 
     return DynamicView
 
-
-PercursoSelect_cls = None
 
 class PercursoSelect(discord.ui.Select):
     def __init__(self):
@@ -883,7 +902,7 @@ class PercursoView(discord.ui.View):
 
 RegulamentacaoView = make_select_view("menu_regulamentacao", REGULAMENTACAO_DADOS, "Escolha uma categoria...", "⚖️")
 OrdemUnidaView = make_select_view("menu_ordem_unida", ORDEM_UNIDA, "Escolha uma parte do manual...", "🪖")
-RequisitosView_base = make_select_view("menu_requisitos_base", {}, "Escolha um órgão...", "📌")
+
 
 class RequisitosSelect(discord.ui.Select):
     def __init__(self):
@@ -929,7 +948,6 @@ NormasView = make_select_view("menu_normas", NORMAS_DADOS, "Escolha uma categori
 TarefasView = make_select_view("menu_tarefas", TAREFAS_DADOS, "Escolha uma categoria de tarefas...", "📋")
 VedacaoView = make_select_view("menu_vedacao", VEDACAO_DADOS, "Escolha uma parte da Vedação...", "🚫")
 
-
 # ==============================
 # SETUP HOOK
 # ==============================
@@ -957,7 +975,6 @@ async def setup_hook():
         except Exception as e:
             print(f"❌ Erro ao registrar dropdown {cid}: {e}")
 
-
 # ==============================
 # EVENTOS
 # ==============================
@@ -974,9 +991,43 @@ async def on_ready():
 
 @bot.event
 async def on_message(message: discord.Message):
+    if message.author.bot:
+        await bot.process_commands(message)
+        return
+
     await bot.process_commands(message)
-    await JJSistema.processar_relatorio(message)
-    await JJSistema.monitorar_resposta(message)
+
+    try:
+        await aplicar_autorole_candidato(message.author, origem="primeira_mensagem")
+    except Exception as e:
+        print(f"[on_message/autorole] {e}")
+
+    for fn in (JJSistema.processar_relatorio, JJSistema.monitorar_resposta):
+        try:
+            await fn(message)
+        except Exception as e:
+            print(f"[on_message] erro em {fn.__name__}: {e}")
+
+
+@bot.event
+async def on_member_update(before: discord.Member, after: discord.Member):
+    if after.bot:
+        return
+    cargo_cand = after.guild.get_role(CARGO_CANDIDATO_ID)
+    if not cargo_cand:
+        return
+
+    # Só age se o membro tem o Candidato
+    if cargo_cand not in after.roles:
+        return
+
+    # Se ganhou algum cargo com posição maior que Candidato -> remove
+    if tem_cargo_maior_que(after.guild, CARGO_CANDIDATO_ID, after):
+        try:
+            await after.remove_roles(cargo_cand, reason="Autorole: recebeu cargo maior")
+            print(f"[autorole/on_member_update] {after} | removido Candidato")
+        except discord.Forbidden:
+            print(f"[autorole/on_member_update] sem permissão para remover Candidato de {after}")
 
 
 @bot.event
@@ -1028,7 +1079,6 @@ async def on_member_remove(member: discord.Member):
     except Exception:
         pass
 
-
 # ==============================
 # VERIFICAÇÃO DE STAFF
 # ==============================
@@ -1042,9 +1092,8 @@ def is_staff():
         return False
     return app_commands.check(predicate)
 
-
 # ==============================
-# 🏃 /percurso
+# COMANDOS DE CONSULTA
 # ==============================
 @bot.tree.command(name="percurso", description="Consulta tempos e notas mínimas dos percursos")
 async def percurso(interaction: discord.Interaction):
@@ -1058,9 +1107,6 @@ async def percurso(interaction: discord.Interaction):
     await interaction.response.send_message(embed=embed, view=PercursoView())
 
 
-# ==============================
-# ⚖️ /regulamentacao
-# ==============================
 @bot.tree.command(name="regulamentacao", description="Consulta as regras de elegibilidade para Presidente e Vice")
 async def regulamentacao(interaction: discord.Interaction):
     embed = discord.Embed(
@@ -1073,9 +1119,6 @@ async def regulamentacao(interaction: discord.Interaction):
     await interaction.response.send_message(embed=embed, view=RegulamentacaoView())
 
 
-# ==============================
-# 📋 /tarefas
-# ==============================
 @bot.tree.command(name="tarefas", description="Consulta as Tarefas, Funções e Explicações")
 async def tarefas(interaction: discord.Interaction):
     embed = discord.Embed(
@@ -1088,9 +1131,6 @@ async def tarefas(interaction: discord.Interaction):
     await interaction.response.send_message(embed=embed, view=TarefasView())
 
 
-# ==============================
-# 🎓 /cfap
-# ==============================
 @bot.tree.command(name="cfap", description="Exibe os links das aulas do CFAP")
 async def cfap(interaction: discord.Interaction):
     embed = embed_info(
@@ -1100,11 +1140,7 @@ async def cfap(interaction: discord.Interaction):
     await interaction.response.send_message(embed=embed)
 
 
-# ==============================
-# 🪖 /ordem unida
-# ==============================
 ordem = app_commands.Group(name="ordem", description="Consultas da Ordem Rubra")
-
 
 @ordem.command(name="unida", description="Consulta o Manual de Ordem Unida por partes")
 async def ordem_unida(interaction: discord.Interaction):
@@ -1117,13 +1153,9 @@ async def ordem_unida(interaction: discord.Interaction):
     embed.set_footer(text=FOOTER)
     await interaction.response.send_message(embed=embed, view=OrdemUnidaView())
 
-
 bot.tree.add_command(ordem)
 
 
-# ==============================
-# 📊 /nota
-# ==============================
 @bot.tree.command(name="nota", description="Mostra a nota mínima de aprovação de um cargo")
 @app_commands.describe(cargo="Cargo para consultar a nota mínima")
 @app_commands.choices(cargo=[
@@ -1145,9 +1177,6 @@ async def nota(interaction: discord.Interaction, cargo: app_commands.Choice[str]
     await interaction.response.send_message(embed=embed)
 
 
-# ==============================
-# 📅 /cdp
-# ==============================
 @bot.tree.command(name="cdp", description="Mostra a capacitação de patente de cada patente")
 async def cp(interaction: discord.Interaction):
     embed = discord.Embed(
@@ -1166,9 +1195,6 @@ async def cp(interaction: discord.Interaction):
     await interaction.response.send_message(embed=embed)
 
 
-# ==============================
-# 🪖 /hierarquia
-# ==============================
 @bot.tree.command(name="hierarquia", description="Mostra a hierarquia completa do Exército")
 async def hierarquia(interaction: discord.Interaction):
     texto = montar_texto_hierarquia()
@@ -1182,11 +1208,7 @@ async def hierarquia(interaction: discord.Interaction):
     await interaction.response.send_message(embed=embed)
 
 
-# ==============================
-# 🗳️ /historico presidencial
-# ==============================
 historico = app_commands.Group(name="historico", description="Consultas do histórico do Exército")
-
 
 @historico.command(name="presidencial", description="Histórico de Presidentes e Vice-Presidentes eleitos")
 async def historico_presidencial(interaction: discord.Interaction):
@@ -1199,13 +1221,9 @@ async def historico_presidencial(interaction: discord.Interaction):
     embed.set_footer(text=FOOTER)
     await interaction.response.send_message(embed=embed, view=HistoricoPresidencialView())
 
-
 bot.tree.add_command(historico)
 
 
-# ==============================
-# 📑 /processos
-# ==============================
 @bot.tree.command(name="processos", description="Processos seletivos do Exército Brasileiro")
 async def processos(interaction: discord.Interaction):
     embed = embed_info(
@@ -1221,9 +1239,6 @@ async def processos(interaction: discord.Interaction):
     await interaction.response.send_message(embed=embed)
 
 
-# ==============================
-# 🏷️ /pronomes
-# ==============================
 @bot.tree.command(name="pronomes", description="Consulta os pronomes vigentes do Exército por categoria")
 async def pronomes(interaction: discord.Interaction):
     embed = discord.Embed(
@@ -1236,9 +1251,6 @@ async def pronomes(interaction: discord.Interaction):
     await interaction.response.send_message(embed=embed, view=PronomesView())
 
 
-# ==============================
-# 🗂️ /normas
-# ==============================
 @bot.tree.command(name="normas", description="Consulta as Normas e Procedimentos de Arquivamentos Administrativos")
 async def normas(interaction: discord.Interaction):
     embed = discord.Embed(
@@ -1251,9 +1263,6 @@ async def normas(interaction: discord.Interaction):
     await interaction.response.send_message(embed=embed, view=NormasView())
 
 
-# ==============================
-# 🛠️ /administrador
-# ==============================
 @bot.tree.command(name="administrador", description="O que os administradores/moderadores fazem no EB do Apex")
 async def administrador(interaction: discord.Interaction):
     embed = embed_info(
@@ -1263,9 +1272,6 @@ async def administrador(interaction: discord.Interaction):
     await interaction.response.send_message(embed=embed)
 
 
-# ==============================
-# 🚫 /vedacao
-# ==============================
 @bot.tree.command(name="vedacao", description="Consulta o manual de Vedação de Acessos e Exilados Permanentes")
 async def vedacao(interaction: discord.Interaction):
     embed = discord.Embed(
@@ -1278,11 +1284,7 @@ async def vedacao(interaction: discord.Interaction):
     await interaction.response.send_message(embed=embed, view=VedacaoView())
 
 
-# ==============================
-# 📘 /manual
-# ==============================
 manual = app_commands.Group(name="manual", description="Manuais do Exército Brasileiro")
-
 
 @manual.command(name="recruta", description="Consulta o Manual do Recruta por partes")
 async def manual_recruta(interaction: discord.Interaction):
@@ -1295,7 +1297,6 @@ async def manual_recruta(interaction: discord.Interaction):
     embed.set_footer(text=FOOTER)
     await interaction.response.send_message(embed=embed, view=ManualRecrutaView())
 
-
 @manual.command(name="cabo", description="Consulta o Manual do Cabo por partes")
 async def manual_cabo(interaction: discord.Interaction):
     embed = discord.Embed(
@@ -1307,13 +1308,9 @@ async def manual_cabo(interaction: discord.Interaction):
     embed.set_footer(text=FOOTER)
     await interaction.response.send_message(embed=embed, view=ManualCaboView())
 
-
 bot.tree.add_command(manual)
 
 
-# ==============================
-# 📌 /requisitos
-# ==============================
 @bot.tree.command(name="requisitos", description="Consulta a patente e os requisitos de cada órgão")
 async def requisitos(interaction: discord.Interaction):
     embed = discord.Embed(
@@ -1326,9 +1323,6 @@ async def requisitos(interaction: discord.Interaction):
     await interaction.response.send_message(embed=embed, view=RequisitosView())
 
 
-# ==============================
-# ☀️ /lema
-# ==============================
 @bot.tree.command(name="lema", description="Mostra o lema da Ordem Rubra")
 async def lema(interaction: discord.Interaction):
     embed = discord.Embed(
@@ -1340,9 +1334,8 @@ async def lema(interaction: discord.Interaction):
     embed.set_footer(text=FOOTER)
     await interaction.response.send_message(embed=embed)
 
-
 # ==============================
-# 🚪 ENTRADA / SAÍDA
+# ENTRADA / SAÍDA
 # ==============================
 @bot.tree.command(name="entrar", description="Define o canal de boas-vindas automático")
 @is_staff()
@@ -1353,9 +1346,7 @@ async def entrar(interaction: discord.Interaction, canal: discord.TextChannel):
     dados.setdefault(guild_id, {})
     dados[guild_id]["canal_entrada"] = canal.id
     salvar_entrada_saida(dados)
-    await interaction.response.send_message(
-        f"✅ Canal de entrada definido como {canal.mention}.", ephemeral=True
-    )
+    await interaction.response.send_message(f"✅ Canal de entrada definido como {canal.mention}.", ephemeral=True)
 
 
 @bot.tree.command(name="sair", description="Define o canal de despedida automático")
@@ -1367,16 +1358,12 @@ async def sair(interaction: discord.Interaction, canal: discord.TextChannel):
     dados.setdefault(guild_id, {})
     dados[guild_id]["canal_saida"] = canal.id
     salvar_entrada_saida(dados)
-    await interaction.response.send_message(
-        f"✅ Canal de saída definido como {canal.mention}.", ephemeral=True
-    )
-
+    await interaction.response.send_message(f"✅ Canal de saída definido como {canal.mention}.", ephemeral=True)
 
 # ==============================
-# 🎛️ DROPDOWNS
+# DROPDOWNS
 # ==============================
 dropdown = app_commands.Group(name="dropdown", description="Gerenciar dropdowns customizados")
-
 
 def parsear_opcoes(opcoes_str: str) -> list:
     novas = []
@@ -1470,9 +1457,7 @@ async def dropdown_create(
     if len(view.children) > 0:
         bot.add_view(view)
 
-    await interaction.response.send_message(
-        f"✅ Dropdown `{cid}` criado em {canal.mention}!", ephemeral=True
-    )
+    await interaction.response.send_message(f"✅ Dropdown `{cid}` criado em {canal.mention}!", ephemeral=True)
 
 
 @dropdown.command(name="list", description="Lista todos os dropdowns criados")
@@ -1507,12 +1492,10 @@ async def dropdown_delete(interaction: discord.Interaction, id_dropdown: str):
     salvar_dropdowns(dados)
     await interaction.response.send_message(f"🗑️ Dropdown `{id_dropdown}` removido.", ephemeral=True)
 
-
 bot.tree.add_command(dropdown)
 
-
 # ==============================
-# 🛡️ MODERAÇÃO
+# MODERAÇÃO
 # ==============================
 @bot.tree.command(name="ban", description="Bane um membro do servidor")
 @is_staff()
@@ -1579,6 +1562,9 @@ async def mute(interaction: discord.Interaction, membro: discord.Member, duracao
             total += datetime.timedelta(days=valor)
     if total > datetime.timedelta(days=28):
         await interaction.response.send_message("❌ Duração máxima: 28 dias.")
+        return
+    if total < datetime.timedelta(seconds=60):
+        await interaction.response.send_message("❌ Duração mínima: 60 segundos (limite do Discord).")
         return
     try:
         await membro.timeout(total, reason=f"{interaction.user} | {motivo}")
@@ -1698,9 +1684,8 @@ async def clearwarnings(interaction: discord.Interaction, membro: discord.Member
     else:
         await interaction.response.send_message(f"✅ {membro.mention} já não tinha advertências.")
 
-
 # ==============================
-# 🧹 LIMPEZA
+# LIMPEZA
 # ==============================
 @bot.tree.command(name="clear", description="Apaga uma quantidade específica de mensagens do canal")
 @is_staff()
@@ -1767,9 +1752,8 @@ async def clearbot(interaction: discord.Interaction, quantidade: int = 100):
     except Exception as e:
         await interaction.followup.send(f"❌ Erro: {e}", ephemeral=True)
 
-
 # ==============================
-# 💥 DUPE
+# DUPE
 # ==============================
 class DupeConfirmView(discord.ui.View):
     def __init__(self, autor_id: int, canal_original: discord.TextChannel):
@@ -1827,9 +1811,8 @@ async def dupe(interaction: discord.Interaction):
     view = DupeConfirmView(interaction.user.id, interaction.channel)
     await interaction.response.send_message(embed=embed, view=view, ephemeral=True)
 
-
 # ==============================
-# 🐢 SLOWMODE / LOCK
+# SLOWMODE / LOCK
 # ==============================
 @bot.tree.command(name="slowmode", description="Define o modo lento do canal em segundos")
 @is_staff()
@@ -1862,9 +1845,8 @@ async def unlock(interaction: discord.Interaction):
     await interaction.channel.set_permissions(interaction.guild.default_role, overwrite=overwrite)
     await interaction.response.send_message("🔓 Canal destrancado.")
 
-
 # ==============================
-# 🔎 UTILITÁRIOS
+# UTILITÁRIOS
 # ==============================
 @bot.tree.command(name="userinfo", description="Mostra informações de um usuário")
 @app_commands.describe(membro="Membro para consultar (opcional)")
@@ -1907,12 +1889,9 @@ async def avatar(interaction: discord.Interaction, membro: discord.Member = None
     embed.set_footer(text=FOOTER)
     await interaction.response.send_message(embed=embed)
 
-
 # ==============================
 # 💰 ECONOMIA — GLITCHCOINS
 # ==============================
-
-# --- /saldo ---
 @bot.tree.command(name="saldo", description="Mostra seu saldo de Glitchcoins ou de outro membro")
 @app_commands.describe(membro="Membro para consultar (opcional)")
 async def saldo(interaction: discord.Interaction, membro: discord.Member = None):
@@ -1928,7 +1907,6 @@ async def saldo(interaction: discord.Interaction, membro: discord.Member = None)
     await interaction.response.send_message(embed=embed)
 
 
-# --- /add_glitch ---
 @bot.tree.command(name="add_glitch", description="[ADMIN] Adiciona Glitchcoins a um membro")
 @app_commands.describe(membro="Membro que receberá os coins", quantidade="Quantidade a adicionar")
 async def add_glitch(interaction: discord.Interaction, membro: discord.Member, quantidade: int):
@@ -1950,7 +1928,32 @@ async def add_glitch(interaction: discord.Interaction, membro: discord.Member, q
     await interaction.response.send_message(embed=embed)
 
 
-# --- /trabalhar ---
+@bot.tree.command(name="remover_glitch", description="[ADMIN] Remove Glitchcoins de um membro")
+@app_commands.describe(membro="Membro que perderá os coins", quantidade="Quantidade a remover")
+async def remover_glitch(interaction: discord.Interaction, membro: discord.Member, quantidade: int):
+    if interaction.user.id != ADMIN_ECONOMIA_ID:
+        await interaction.response.send_message("❌ Apenas o administrador da economia pode usar este comando.", ephemeral=True)
+        return
+    if quantidade <= 0:
+        await interaction.response.send_message("❌ A quantidade deve ser maior que 0.", ephemeral=True)
+        return
+    saldo_atual = get_saldo(membro.id)
+    if saldo_atual <= 0:
+        await interaction.response.send_message(f"❌ {membro.mention} não tem Glitchcoins para remover.", ephemeral=True)
+        return
+    removido = min(quantidade, saldo_atual)
+    set_saldo(membro.id, saldo_atual - removido)
+    novo_saldo = get_saldo(membro.id)
+    embed = discord.Embed(
+        title="🗑️ Glitchcoins Removidos",
+        description=f"**{removido:,} Glitchcoins** removidos de {membro.mention}.\nNovo saldo: **{novo_saldo:,} Glitchcoins** 🪙",
+        color=COR_SANGUE,
+        timestamp=datetime.datetime.now(datetime.timezone.utc),
+    )
+    embed.set_footer(text=FOOTER)
+    await interaction.response.send_message(embed=embed)
+
+
 @bot.tree.command(name="trabalhar", description="Colete seus Glitchcoins diários (uma vez por dia)")
 async def trabalhar(interaction: discord.Interaction):
     daily = carregar_daily()
@@ -1995,7 +1998,6 @@ async def trabalhar(interaction: discord.Interaction):
     await interaction.response.send_message(embed=embed)
 
 
-# --- /apostar ---
 @bot.tree.command(name="apostar", description="Aposte seus Glitchcoins! (0 = bônus grátis entre 10-100)")
 @app_commands.describe(quantidade="Quantidade para apostar (0 para bônus grátis)")
 async def apostar(interaction: discord.Interaction, quantidade: int):
@@ -2059,8 +2061,9 @@ async def apostar(interaction: discord.Interaction, quantidade: int):
     embed.set_footer(text=FOOTER)
     await interaction.response.send_message(embed=embed)
 
-
-# --- /casar ---
+# ==============================
+# 💍 CASAMENTO
+# ==============================
 class CasamentoView(discord.ui.View):
     def __init__(self, solicitante: discord.Member, alvo: discord.Member):
         super().__init__(timeout=60)
@@ -2073,7 +2076,6 @@ class CasamentoView(discord.ui.View):
             await interaction.response.send_message("❌ Este pedido não é para você.", ephemeral=True)
             return
 
-        # Verificar saldo de ambos no momento de aceitar
         saldo_sol = get_saldo(self.solicitante.id)
         saldo_alvo = get_saldo(self.alvo.id)
 
@@ -2173,7 +2175,6 @@ async def casar(interaction: discord.Interaction, membro: discord.Member):
     await interaction.response.send_message(embed=embed, view=view)
 
 
-# --- /casamentos ---
 @bot.tree.command(name="casamentos", description="Mostra com quem você ou outro membro é casado")
 @app_commands.describe(membro="Membro para consultar (opcional)")
 async def casamentos_cmd(interaction: discord.Interaction, membro: discord.Member = None):
@@ -2201,25 +2202,24 @@ async def casamentos_cmd(interaction: discord.Interaction, membro: discord.Membe
     embed.set_footer(text=FOOTER)
     await interaction.response.send_message(embed=embed)
 
-
 # ==============================
 # ERROS
 # ==============================
 @bot.tree.error
 async def on_app_command_error(interaction: discord.Interaction, error):
-    if isinstance(error, app_commands.CheckFailure):
-        try:
-            await interaction.response.send_message("❌ Você não tem permissão para usar este comando.", ephemeral=True)
-        except discord.InteractionResponded:
-            await interaction.followup.send("❌ Você não tem permissão para usar este comando.", ephemeral=True)
-    else:
-        try:
-            await interaction.response.send_message(f"❌ Erro: {error}", ephemeral=True)
-        except discord.InteractionResponded:
-            await interaction.followup.send(f"❌ Erro: {error}", ephemeral=True)
-
+    msg = "❌ Você não tem permissão para usar este comando." if isinstance(error, app_commands.CheckFailure) else f"❌ Erro: {error}"
+    try:
+        if interaction.response.is_done():
+            await interaction.followup.send(msg, ephemeral=True)
+        else:
+            await interaction.response.send_message(msg, ephemeral=True)
+    except Exception:
+        pass
 
 # ==============================
 # INICIALIZAÇÃO
 # ==============================
+if STAFF_ROLE_ID == 0:
+    print("⚠️ STAFF_ROLE_ID não configurado no .env!")
+
 bot.run(DISCORD_TOKEN)
