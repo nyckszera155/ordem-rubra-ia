@@ -2,6 +2,7 @@ import os
 import re
 import json
 import asyncio
+import random
 import datetime
 import discord
 from typing import Optional
@@ -20,9 +21,30 @@ STAFF_ROLE_ID = int(os.getenv("STAFF_ROLE_ID", "0"))
 ARQUIVO_WARN = "warnings.json"
 ARQUIVO_DROPDOWNS = "dropdowns.json"
 ARQUIVO_ENTRADA_SAIDA = "entrada_saida.json"
+ARQUIVO_ECONOMIA = "economia.json"
+ARQUIVO_CASAMENTOS = "casamentos.json"
+ARQUIVO_DAILY = "daily.json"
 
 FOOTER = "Configurado por Baby (nyck)"
 COR_SANGUE = discord.Color.from_rgb(180, 0, 0)
+
+ADMIN_ECONOMIA_ID = 1325269142122659880
+
+# ==============================
+# NÚMEROS POR EXTENSO (ORDEM CORRETA)
+# ==============================
+NUMEROS_JJ = [
+    "UM", "DOIS", "TRÊS", "QUATRO", "CINCO",
+    "SEIS", "SETE", "OITO", "NOVE", "DEZ",
+    "ONZE", "DOZE", "TREZE", "QUATORZE", "QUINZE",
+    "DEZESSEIS", "DEZESSETE", "DEZOITO", "DEZENOVE", "VINTE",
+    "VINTE E UM", "VINTE E DOIS", "VINTE E TRÊS", "VINTE E QUATRO", "VINTE E CINCO",
+    "VINTE E SEIS", "VINTE E SETE", "VINTE E OITO", "VINTE E NOVE", "TRINTA",
+    "TRINTA E UM", "TRINTA E DOIS", "TRINTA E TRÊS", "TRINTA E QUATRO", "TRINTA E CINCO",
+    "TRINTA E SEIS", "TRINTA E SETE", "TRINTA E OITO", "TRINTA E NOVE", "QUARENTA",
+    "QUARENTA E UM", "QUARENTA E DOIS", "QUARENTA E TRÊS", "QUARENTA E QUATRO", "QUARENTA E CINCO",
+    "QUARENTA E SEIS", "QUARENTA E SETE", "QUARENTA E OITO", "QUARENTA E NOVE", "CINQUENTA",
+]
 
 
 # ==============================
@@ -31,10 +53,11 @@ COR_SANGUE = discord.Color.from_rgb(180, 0, 0)
 JJ_SESSOES = {}
 
 class JJView(discord.ui.View):
-    def __init__(self, total_jjs: int, user_id: int):
+    def __init__(self, total_jjs: int, user_id: int, proximo: str):
         super().__init__(timeout=None)
         self.total_jjs = total_jjs
         self.user_id = user_id
+        self.proximo = proximo
 
     @discord.ui.select(
         placeholder="Selecione o formato correto do JJ...",
@@ -48,11 +71,17 @@ class JJView(discord.ui.View):
         if interaction.user.id != self.user_id:
             await interaction.response.send_message("❌ Este menu não é para você.", ephemeral=True)
             return
-        
         if select.values[0] == "UM!":
-            await interaction.response.send_message("✅ Correto! Continue enviando os JJ's no chat.", ephemeral=True)
+            await interaction.response.send_message(
+                f"✅ Correto! Continue enviando os JJ's no chat. Próximo: `{self.proximo}!`",
+                ephemeral=True
+            )
         else:
-            await interaction.response.send_message("❌ Incorreto! O formato padrão deve ser maiúsculo e com ponto de exclamação (Ex: `UM!`).", ephemeral=True)
+            await interaction.response.send_message(
+                f"❌ Incorreto! O formato padrão deve ser maiúsculo e com ponto de exclamação.\nPróximo: `{self.proximo}!`",
+                ephemeral=True
+            )
+
 
 class JJSistema:
     @staticmethod
@@ -67,6 +96,9 @@ class JJSistema:
             return
 
         total_jjs = int(match_jjs.group(1))
+        if total_jjs > len(NUMEROS_JJ):
+            total_jjs = len(NUMEROS_JJ)
+
         guild = message.guild
         membros_alvo = []
 
@@ -94,7 +126,6 @@ class JJSistema:
         if not membros_alvo:
             texto_punido = re.split(r"Punido\s*:", linha_punido, flags=re.IGNORECASE)[-1].strip()
             nome_procurado = texto_punido.replace("@", "").strip()
-
             if nome_procurado:
                 for m in guild.members:
                     if (
@@ -127,23 +158,26 @@ class JJSistema:
                 "atual": 0
             }
 
+            proximo = NUMEROS_JJ[0]
             embed = discord.Embed(
                 title="🏋️ Painel de Punição — Jumping Jacks",
                 description=(
                     f"Olá {alvo.mention},\n\n"
                     f"Você recebeu uma punição de **{total_jjs} JJ's**.\n"
-                    f"Envie os números corretamente no chat (Ex: `UM!`, `DOIS!`, `TRÊS!`).\n\n"
-                    f"⚠️ **Atenção:** Se errar a gramática ou o formato, sua mensagem será apagada, "
-                    f"você receberá um menu de ajuda e levará um **mute de 5 segundos**!"
+                    f"Envie os números **em ordem e em português** no chat.\n\n"
+                    f"▶️ **Comece por:** `{proximo}!`\n\n"
+                    f"⚠️ **Atenção:**\n"
+                    f"• Os números devem estar em **ordem correta** (UM!, DOIS!, TRÊS!...)\n"
+                    f"• Formato obrigatório: **MAIÚSCULO + !** (Ex: `UM!`, `DOIS!`, `TRÊS!`)\n"
+                    f"• Errar o número ou a ordem fará sua mensagem ser apagada e levará um **mute de 5 segundos**!"
                 ),
                 color=COR_SANGUE
             )
             embed.set_footer(text=FOOTER)
             await canal_jj.send(embed=embed)
 
-            # Notificação no PV ao receber a punição
             try:
-                await alvo.send("📣 você recebeu uma punição no servidor da FEr")
+                await alvo.send("📣 Você recebeu uma punição de JJ's no servidor. Acesse o canal de punição!")
             except discord.Forbidden:
                 pass
 
@@ -161,9 +195,22 @@ class JJSistema:
             return
 
         texto = message.content.strip()
-        padrao_valido = re.compile(r"^[A-ZÇÃÕÉÊÍÓÔÚ]+\!$")
 
-        if not padrao_valido.match(texto):
+        # Verifica formato: MAIÚSCULO + ! no final
+        padrao_valido = re.compile(r"^[A-ZÇÃÕÉÊÍÓÔÚ\s]+\!$")
+
+        # Texto sem o "!" para comparar com a lista
+        texto_sem_exclamacao = texto.rstrip("!")
+
+        # Número esperado neste momento
+        indice_esperado = sessao["atual"]
+        numero_esperado = NUMEROS_JJ[indice_esperado]
+
+        # Verifica se está no formato correto E se é o número certo na ordem certa
+        formato_ok = bool(padrao_valido.match(texto))
+        numero_ok = texto_sem_exclamacao.upper() == numero_esperado.upper()
+
+        if not formato_ok or not numero_ok:
             try:
                 await message.delete()
             except Exception:
@@ -174,10 +221,21 @@ class JJSistema:
             except Exception:
                 pass
 
-            view = JJView(sessao["total"], user_id)
+            proximo = NUMEROS_JJ[indice_esperado]
+            view = JJView(sessao["total"], user_id, proximo)
+
+            if not formato_ok:
+                motivo = f"❌ Formato incorreto! Use maiúsculo com `!` no final."
+            else:
+                motivo = f"❌ Número errado ou fora de ordem! O esperado era `{numero_esperado}!`."
+
             embed = discord.Embed(
-                title="❌ Formato Incorreto!",
-                description="Você errou o formato do JJ. Utilize o menu abaixo para relembrar como deve ser feito:",
+                title="❌ Erro no JJ!",
+                description=(
+                    f"{motivo}\n\n"
+                    f"▶️ **Próximo número:** `{proximo}!`\n"
+                    f"Progresso: `{sessao['atual']}/{sessao['total']}`"
+                ),
                 color=discord.Color.red()
             )
             msg_aviso = await message.channel.send(embed=embed, view=view)
@@ -193,7 +251,11 @@ class JJSistema:
         restantes = sessao["total"] - sessao["atual"]
 
         if restantes > 0:
-            await message.channel.send(f"✅ (`{sessao['atual']}/{sessao['total']}`) Restam {restantes} JJ's.", delete_after=3)
+            proximo = NUMEROS_JJ[sessao["atual"]]
+            await message.channel.send(
+                f"✅ (`{sessao['atual']}/{sessao['total']}`) Restam {restantes} JJ's. Próximo: `{proximo}!`",
+                delete_after=5
+            )
         else:
             await message.add_reaction("✅")
             concluido_embed = discord.Embed(
@@ -203,9 +265,8 @@ class JJSistema:
             )
             await message.channel.send(embed=concluido_embed)
 
-            # Notificação no PV ao terminar a punição
             try:
-                await message.author.send("⭐️ Você terminou sua punição")
+                await message.author.send("⭐️ Você terminou sua punição de JJ's!")
             except discord.Forbidden:
                 pass
 
@@ -216,6 +277,60 @@ class JJSistema:
                 await message.channel.delete(reason="Punição concluída com sucesso.")
             except Exception:
                 pass
+
+
+# ==============================
+# 💰 FUNÇÕES DE ECONOMIA
+# ==============================
+def carregar_economia():
+    if os.path.exists(ARQUIVO_ECONOMIA):
+        with open(ARQUIVO_ECONOMIA, "r", encoding="utf-8") as f:
+            return json.load(f)
+    return {}
+
+
+def salvar_economia(dados):
+    with open(ARQUIVO_ECONOMIA, "w", encoding="utf-8") as f:
+        json.dump(dados, f, indent=2, ensure_ascii=False)
+
+
+def get_saldo(user_id: int) -> int:
+    dados = carregar_economia()
+    return dados.get(str(user_id), 0)
+
+
+def set_saldo(user_id: int, valor: int):
+    dados = carregar_economia()
+    dados[str(user_id)] = max(0, valor)
+    salvar_economia(dados)
+
+
+def add_saldo(user_id: int, valor: int):
+    set_saldo(user_id, get_saldo(user_id) + valor)
+
+
+def carregar_casamentos():
+    if os.path.exists(ARQUIVO_CASAMENTOS):
+        with open(ARQUIVO_CASAMENTOS, "r", encoding="utf-8") as f:
+            return json.load(f)
+    return {}
+
+
+def salvar_casamentos(dados):
+    with open(ARQUIVO_CASAMENTOS, "w", encoding="utf-8") as f:
+        json.dump(dados, f, indent=2, ensure_ascii=False)
+
+
+def carregar_daily():
+    if os.path.exists(ARQUIVO_DAILY):
+        with open(ARQUIVO_DAILY, "r", encoding="utf-8") as f:
+            return json.load(f)
+    return {}
+
+
+def salvar_daily(dados):
+    with open(ARQUIVO_DAILY, "w", encoding="utf-8") as f:
+        json.dump(dados, f, indent=2, ensure_ascii=False)
 
 
 # ==============================
@@ -257,10 +372,6 @@ NOTAS_APROVACAO = {
     "Primeiro-Sargento": "6,5 pontos",
 }
 
-
-# ==============================
-# 📅 CAPACITAÇÃO DE PATENTE
-# ==============================
 CAPACITACAO = {
     "Graduados 「🎓」": [
         {"cargo": "Subtenente", "dias": "6 dias", "detalhe": "22 relatórios de recrutamentos registrados"},
@@ -283,9 +394,6 @@ def formatar_linha_cp(item):
     return texto
 
 
-# ==============================
-# 🪖 HIERARQUIA
-# ==============================
 HIERARQUIA = {
     "[GOV] Governo Federal「🔰」": ["[Pres] Presidente", "[V-Pres] Vice-Presidente"],
     "[ACE] Alto Comando do Exército「💫」": ["[Cmt] Comandante", "[SCmt] Subcomandante"],
@@ -318,9 +426,6 @@ def montar_texto_hierarquia():
     return "\n\n".join(blocos)
 
 
-# ==============================
-# 📌 REQUISITOS DOS ÓRGÃOS
-# ==============================
 REQUISITOS = {
     "BFEr": {
         "patente": "Rubro 1",
@@ -381,9 +486,6 @@ def formatar_lista_req(itens):
     return "\n".join(f"▪️ {item}" for item in itens)
 
 
-# ==============================
-# ☀️ LEMA
-# ==============================
 LEMA_TEXTO = (
     "A cada alvorada, eis que o Sol se ergue, majestoso e tingido de carmesim, "
     "proclamando a sentença inexorável contra os corruptos e os agressores. "
@@ -391,1151 +493,152 @@ LEMA_TEXTO = (
 )
 LEMA_GRITO = "VIDA LONGA ORDEM RUBRA!"
 
-
-# ==============================
-# ⚖️ REGULAMENTAÇÃO
-# ==============================
 REGULAMENTACAO_DADOS = {
     "Geral e Introdução": {
         "titulo": "⚖️ Regulamentação — Diretrizes Gerais",
-        "texto": """O Tribunal Superior Eleitoral, na sua atribuição de estabelecer as condições de elegibilidade para os cargos de Presidente e Vice-Presidente da República, regula essas prerrogativas através da meticulosa observância e aderência aos requisitos consignados na legislação eleitoral vigente. Esses critérios, por sua vez, constituem uma compilação de exigências cuidadosamente delineadas para assegurar a indispensável aptidão dos postulantes aos mais elevados cargos executivos do Exército Brasileiro.
-
-Ressalta-se que mesmo no caso de revogação de relatórios referentes a exílios, punições ou rebaixamentos, isso não exime os postulantes do escrutínio do histórico eleitoral. A análise e avaliação desses aspectos continuam pautadas na integridade e idoneidade dos candidatos, essenciais para desempenhar funções de destaque no cenário político militar do Exército Brasileiro.""",
+        "texto": """O Tribunal Superior Eleitoral, na sua atribuição de estabelecer as condições de elegibilidade para os cargos de Presidente e Vice-Presidente da República, regula essas prerrogativas através da meticulosa observância e aderência aos requisitos consignados na legislação eleitoral vigente.""",
     },
     "Presidente": {
         "titulo": "🎖️ Requisitos — Presidente",
-        "texto": """Nesse contexto, é imprescindível destacar que, para se candidatar à presidência, o postulante deve:
+        "texto": """Para se candidatar à presidência, o postulante deve:
 ▪️ Possuir a graduação de **Subtenente**.
 ▪️ Mínimo de **dois meses** de efetivo exercício no posto.
-▪️ Apresentar uma ficha funcional desprovida de quaisquer antecedentes vinculados a rebaixamentos, exílios ou punições no âmbito do Batalhão de Polícia do Exército.
-▪️ Possuir **ficha limpa**.
-▪️ Demonstrar disponibilidade para demonstrar sua voz e participar ativamente dos debates presidenciais.
-▪️ Tempo mínimo de **oito meses** desde o seu primeiro recrutamento no Exército Brasileiro.""",
+▪️ Apresentar ficha funcional limpa.
+▪️ Tempo mínimo de **oito meses** desde o primeiro recrutamento.""",
     },
     "Vice-Presidente": {
         "titulo": "🎖️ Requisitos — Vice-Presidente",
-        "texto": """Para o cargo de Vice-Presidente, as exigências estabelecem que o postulante deve:
+        "texto": """Para o cargo de Vice-Presidente, o postulante deve:
 ▪️ Possuir, no mínimo, a patente de **Cabo**.
-▪️ Apresentar uma ficha funcional limpa e isenta de qualquer histórico de rebaixamentos, exílios ou punições.
-▪️ Demonstrar disponibilidade para utilizar a voz e participar ativamente dos debates presidenciais.
-▪️ Possuir tempo mínimo de **quatro meses** desde o seu primeiro recrutamento no Exército Brasileiro.""",
+▪️ Apresentar ficha funcional limpa.
+▪️ Tempo mínimo de **quatro meses** desde o primeiro recrutamento.""",
     },
 }
 
-
-# ==============================
-# 🪖 ORDEM UNIDA
-# ==============================
 ORDEM_UNIDA = {
     "Introdução": {
         "titulo": "Manual de Ordem Unida",
-        "texto": """O objetivo deste documento é instruir, orientar e padronizar a execução da ordem unida, assegurando disciplina, coesão, postura militar e correta aplicação dos movimentos e comandos conforme as normas estabelecidas pela instituição.""",
+        "texto": "O objetivo deste documento é instruir, orientar e padronizar a execução da ordem unida.",
     },
     "Parte 1 — Objetivo da Ordem Unida": {
         "titulo": "Parte 1 — Objetivo da Ordem Unida",
         "texto": """**FUNDAMENTOS, COMANDOS E APLICAÇÕES**
-A Ordem Unida é um dos fundamentos essenciais da formação militar, tendo como finalidade padronizar a apresentação, o deslocamento e a organização dos militares em conjunto. Por meio de seus comandos e movimentos, busca-se desenvolver disciplina, obediência imediata, coordenação coletiva, atenção, postura e reflexos condicionados, atributos indispensáveis para qualquer militar.
-
-A correta execução da Ordem Unida garante que o grupamento se apresente e se desloque de maneira organizada, harmônica e eficiente, respeitando a hierarquia e a padronização institucional.
-
-**O QUE É ORDEM UNIDA - RESUMIDA**
-A Ordem Unida é o conjunto de normas, comandos e movimentos utilizados para:
-• Padronizar a apresentação do militar e do grupamento;
-• Organizar o deslocamento coletivo;
-• Garantir disciplina, hierarquia e harmonia nos movimentos.
-
-Seu emprego desenvolve:
-• Obediência imediata às ordens;
-• Coordenação coletiva;
-• Atenção, postura e autocontrole;
-• Espírito de corpo e disciplina militar.
-
-É aplicada em instruções, apresentações, deslocamentos formais e situações administrativas dentro da instituição.""",
+A Ordem Unida padroniza a apresentação, o deslocamento e a organização dos militares em conjunto.""",
     },
     "Parte 2 — Tipos de Comandos": {
         "titulo": "Parte 2 — Tipos de Comandos",
-        "texto": """Os comandos utilizados na Ordem Unida dividem-se em vozes de comando e comandos propriamente ditos.
-
-A **voz de comando** é utilizada para preparar o grupamento, alertando-o de que uma ação será executada. Dentro dela, destaca-se a **voz de advertência**, que serve exclusivamente como alerta inicial, não possuindo caráter de execução. Exemplos: "Grupamento", "Pelotão" e "Esquadrão". Essa voz deve ser empregada apenas uma vez.
-
-O **meio comando** é aquele que antecede uma ação, preparando o grupamento para o movimento que será executado. É aplicável principalmente a comandos de marcha e de volver.
-
-Os **comandos propriamente ditos** são responsáveis por iniciar ou finalizar um movimento. Exemplos: "Sentido", "Descansar", "Atenção" e "Marche".""",
+        "texto": "Os comandos dividem-se em vozes de comando e comandos propriamente ditos.",
     },
     "Parte 3 — Comandos de Postura": {
         "titulo": "Parte 3 — Comandos de Postura",
         "texto": """**COMANDOS BÁSICOS DE POSTURA**
-O comando **"Atenção"** tem a finalidade de alertar o grupamento para o início das ordens do instrutor.
-O comando **"Sentido"** determina que o grupamento permaneça imóvel, com postura ereta e mãos vazias.
-O comando **"Descansar"** autoriza o grupamento a assumir a posição de descanso (válido apenas quando estiver em sentido).
-O comando **"À vontade"** concede maior liberdade de movimento, desde que o militar permaneça no local.
-Os comandos **"Apresentar, arma"** e **"Descansar, arma"** iniciam e finalizam a continência do grupamento.""",
+**"Atenção"** — alerta o grupamento.
+**"Sentido"** — postura ereta e imóvel.
+**"Descansar"** — posição de descanso.
+**"À vontade"** — maior liberdade de movimento.""",
     },
     "Parte 4 — Comandos de Marcha": {
         "titulo": "Parte 4 — Comandos de Marcha",
-        "texto": """Existem três tipos principais de marcha: **ordinário**, **acelerado** e **sem cadência**.
-
-• **Marcha ordinária:** a mais formal e utilizada, sem correr, com fila organizada.
-• **Marcha acelerada:** deslocamento correndo, mantendo ao máximo a organização.
-• **Marcha sem cadência:** informal, proibido correr.
-
-**Sequência padrão (Marcha Ordinária):**
-De frente:
-`GRUPAMENTO, ATENÇÃO!`
-`GRUPAMENTO, SENTIDO!`
-
-De costas:
-`EM DIREÇÃO AO (LOCAL)!`
-`ORDINÁRIO!`
-`MARCHE!`
-
-Finalização (de frente):
-`GRUPAMENTO, FAZ ALTO!`
-
-Para marcha acelerada, substituir `ORDINÁRIO!` por `ACELERADO!`.
-Para marcha sem cadência, substituir por `SEM CADÊNCIA!`.""",
+        "texto": "Três tipos: **ordinário**, **acelerado** e **sem cadência**.",
     },
     "Parte 5 — Alteração de Dispositivo": {
         "titulo": "Parte 5 — Alteração de Dispositivo",
-        "texto": """O comando **"Fora de forma"** é exclusivo para alterações de dispositivo e **jamais** deve ser utilizado para deslocamento.
-
-**Coluna por um:** militares um atrás do outro, distância de uma pessoa entre si.
-
-**Comandos para formar coluna:**
-`GRUPAMENTO, ATENÇÃO!`
-`GRUPAMENTO, SENTIDO!`
-`DEVEM FORMAR UMA COLUNA POR UM EM MINHA RETAGUARDA!`
-`FORA DE FORMA!`
-`MARCHE!`
-
-**Formação (ombro a ombro):**
-`GRUPAMENTO, ATENÇÃO!`
-`GRUPAMENTO, SENTIDO!`
-`DEVEM IR ATÉ A FORMAÇÃO AO MEU LADO E FORMAR UM OMBRO A OMBO AO MEU COMANDO!`
-`FORA DE FORMA!`
-`MARCHE!`
-
-Após a formação, o grupamento entra em descanso — **não** se usa `FAZ ALTO`.""",
+        "texto": '**"Fora de forma"** — exclusivo para alterações de dispositivo.',
     },
     "Parte 6 — Comandos de Apresentação": {
         "titulo": "Parte 6 — Comandos de Apresentação",
-        "texto": """**Sequência de Apresentação:**
-
-1. Xerife (de frente para o grupamento):
-`GRUPAMENTO, ATENÇÃO!`
-`GRUPAMENTO, SENTIDO!`
-
-2. Xerife vira para o superior, presta continência e diz:
-`(POSTO/GRADUAÇÃO) (NOME DE GUERRA), XERIFE DO CURSO!`
-`APRESENTO GRUPAMENTO PRONTO, COM/SEM FALTAS E COM/SEM ALTERAÇÕES!`
-
-3. Superior responde:
-`ESTÁ APRESENTADO.`
-
-4. Xerife cessa continência, vira para o grupamento e comanda:
-`GRUPAMENTO, DESCANSAR!`
-
-• **Falta:** ausência de integrante no início.
-• **Alteração:** saída antes do término.""",
+        "texto": "Sequência padrão de apresentação do grupamento ao superior.",
     },
     "Parte 7 — Observações Gerais": {
         "titulo": "Parte 7 — Observações Gerais",
-        "texto": """• Todos os comandos devem ser executados com o militar em posição de sentido, salvo quando o comando determinar outra postura.
-• O comando `GRUPAMENTO, FAZ ALTO` é exclusivo para finalizar marchas.
-• `FAZ ALTO` nunca deve ser usado em formação ou coluna.
-• `FORA DE FORMA` é restrito à mudança de dispositivo.
-• Na marcha sem cadência, não é permitido correr.
-• A continência do xerife/instrutor é obrigatória na apresentação.
-• O grupamento deve permanecer imóvel e em silêncio durante apresentações.
-• Todos os comandos devem ser: **claros**, **firmes** e **audíveis**.""",
+        "texto": "Todos os comandos devem ser: **claros**, **firmes** e **audíveis**.",
     },
     "Parte 8 — Perguntas Frequentes (FAQ)": {
-        "titulo": "Parte 8 — Perguntas Frequentes (FAQ)",
-        "texto": """**1.** O que é Ordem Unida? → Conjunto de comandos que padroniza apresentação, deslocamento e organização.
-**2.** Qual o principal objetivo? → Desenvolver disciplina, obediência e coordenação.
-**3.** Quem pode comandar? → Instrutores, xerifes ou responsáveis designados.
-**4.** O que é voz de advertência? → Alerta de que uma ordem será executada.
-**5.** Pode repetir voz de advertência? → Não, apenas uma vez.
-**6.** O que é meio comando? → Prepara o grupamento para uma movimentação.
-**7.** Todo comando tem meio comando? → Não, apenas os que envolvem movimento.
-**8.** O que significa "Sentido"? → Postura rígida e imóvel.
-**9.** Quando usar "Descansar"? → Somente se estiver em sentido.
-**10.** Diferença "Descansar" x "À vontade"? → "À vontade" permite mais liberdade.
-**11.** Tipos de marcha? → Ordinário, Acelerado e Sem Cadência.
-**12.** Marcha mais formal? → Ordinária.
-**13.** Onde pode correr? → Apenas na Acelerada.
-**14.** O que é "Sem cadência"? → Marcha informal sem correr.
-**15.** Quando usar "Faz alto"? → Exclusivamente para finalizar marcha.
-**16.** Pode usar em formação/coluna? → Não.
-**17.** O que é "Fora de forma"? → Alteração de formato do grupamento.
-**18.** Serve para marchar? → Não, apenas mudança de dispositivo.
-**19.** Coluna por um? → Militares um atrás do outro.
-**20.** Formação em linha? → Lado a lado, frente maior que profundidade.
-**21.** O que é fileira? → Lado a lado, voltados para mesma frente.
-**22.** Quem presta continência? → O xerife; o superior não é obrigado.
-**23.** O que são faltas? → Ausência no início.
-**24.** O que são alterações? → Saída antes do término.
-**25.** Grupamento se move na apresentação? → Não, permanece imóvel.""",
+        "titulo": "Parte 8 — FAQ",
+        "texto": "Dúvidas frequentes sobre Ordem Unida.",
     },
 }
 
-
-# ==============================
-# 📘 MANUAL DO CABO
-# ==============================
 MANUAL_CABO_DADOS = {
-    "Introdução e Pontuação": {
-        "titulo": "📘 Manual do Cabo — Introdução e Pontuação",
-        "texto": """**Bem-vindos, Cabos!**
-Sejam oficialmente recebidos e reconhecidos nesta nova fase de vossa trajetória dentro de nossa instituição. A ascensão à patente de Cabo representa não apenas um avanço hierárquico, mas sobretudo o reflexo da dedicação, disciplina e comprometimento demonstrados ao longo de cada missão cumprida, cada ordem executada e cada conduta honrada perante nossos regulamentos e tradições.
-
-**2. TABELA DE PONTUAÇÃO**
-A tabela abaixo rege o sistema de avaliação de desempenho durante o recrutamento:
-▪️ **Instruções do Recrutamento:** 0,5 ponto (Obrigatória)
-▪️ **Comandos falsos:** 0,2 ponto cada (Obrigatória)
-▪️ **Jumping Jacks (JJ's):** 1,0 ponto (Obrigatória)
-▪️ **1º, 2º e 3º Parkour:** 1,0 ponto cada (Obrigatória)
-▪️ **Comandos Volver:** 0,5 ponto (Obrigatória)
-▪️ **Avaliação Gramatical:** 2,0 pontos (Obrigatória)
-▪️ **Teste de Conhecimento:** 0,2 ponto cada (Opcional)"""
-    },
-    "Passo 1 ao 4: Preparação e Checagem": {
-        "titulo": "📘 Manual do Cabo — Passos 1 ao 4",
-        "texto": """**1º PASSO: ORGANIZE A FILA DO PORTÃO**
-Instrua os civis a formarem uma fila ordenada, seguindo as orientações. Mesmo fora do quartel, devem manter a disciplina, permanecendo em suas marcações, sem brincadeiras, e aguardando a abertura do portão.
-
-**2º PASSO: ORGANIZE A FILA SOB A LINHA AMARELA**
-Permita a entrada controlada dos civis para o local do detector. Abra o portão e organize os civis sob a linha amarela. Posicionar-se adequadamente em frente ao detector enquanto aguarda a entrada dos civis evita a situação de eles passarem pelo detector sem sua autorização. Após a entrada de todos os civis, o portão deve ser fechado novamente.
-
-**3º PASSO: CHECK - VALIDE OS CIVIS**
-Realize a checagem individual de cada civil que entrou, verifique se não possuem cargo ativo em outra instituição militar. Antes de iniciar o recrutamento, é obrigatório realizar a checagem individual de cada civil presente, garantindo que nenhum deles possua cargo ativo em outra instituição militar. 
-*Atenção:* o nome em vermelho nem sempre indica uma instituição militar. Nesses casos, verifique o cargo do jogador para confirmar.
-
-**4º PASSO: PRANCHETA - REGISTRE OS CIVIS**
-Após a validação de todos os civis, registre-os na prancheta oficial. Ative a "Prancheta" e adicione o nome de cada um."""
-    },
-    "Passo 5 ao 8: Detector, Instruções e Marcha": {
-        "titulo": "📘 Manual do Cabo — Passos 5 ao 8",
-        "texto": """**5º PASSO: PASSE OS CIVIS PELO DETECTOR**
-Após registrá-los, encaminhe os civis para passarem pelo detector, pois este sistema irá remover qualquer objeto do inventário do civil. Permaneça atento aos civis que já conhecem o sistema e tentam burlar o procedimento saltando o detector sem serem notados. Recomendamos a passagem de um civil por vez.
-
-**6º PASSO: APLIQUE AS INSTRUÇÕES INICIAIS**
-Na área de instrução ao lado do detector, forneça as informações básicas sobre o recrutamento, tais como:
-1) Utilização correta dos pronomes;
-2) Uso apropriado da gramática;
-3) Restrição ao uso de chat por voz (chat-voice);
-4) Duração do processo de recrutamento;
-5) Esclarecimento de que o recrutamento é baseado em um sistema de pontuação (atenção: não divulgar os valores dos pontos);
-6) Comportamento disciplinado.
-
-**7º PASSO: APLIQUE A PRIMEIRA MARCHA**
-Após as Instruções Iniciais, os civis devem ser conduzidos a área de recrutamento. Como esta é sua primeira marcha oficial e eles ainda não conhecem os comandos de Ordem Unida, é essencial explicar brevemente cada comando. 
-*Comandos:* FILA ÚNICA! / SENTIDO! / PREPARAR PARA MARCHAR! / MARCHANDO! / AUTO! / STS!
-
-**8º PASSO: APLIQUE O SCRIPT DE RECRUTAMENTO**
-Siga o roteiro oficial do processo, explicando cada etapa. Ao final de cada instrução, faça sempre a pergunta: "Alguma dúvida?".
-*Respostas esperadas:* "Sim, Cabo." ou "Não, Cabo."
-É importante reforçar que os civis não podem cometer mais de 3 erros no processo de recrutamento. Caso atinjam 4 erros, devem ser automaticamente reprovados."""
-    },
-    "Passo 9 ao 13: Práticas e Parkour": {
-        "titulo": "📘 Manual do Cabo — Passos 9 ao 13",
-        "texto": """**9º PASSO: APLIQUE A SEGUNDA MARCHA E COMANDOS FALSOS**
-Desloque os civis para a parte externa da área de recrutamento. Este é um momento oportuno para aplicar comandos falsos, acerta o civil que não executar o comando falso, reforçando atenção, obediência e disciplina.
-*ATENÇÃO PONTUAÇÃO:* atribua 0,2 ponto a cada civil que acertar cada comando falso.
-
-**10º PASSO: REALIZE O AQUECIMENTO COM JUMPING JACKS (JJ'S)**
-Promova um breve aquecimento físico com exercícios coordenados. Lembre-se de instruir os civis sobre como ativar e como executar o JJ's.
-*ATENÇÃO PONTUAÇÃO:* atribua 1,0 ponto a cada civil que concluir esta etapa com sucesso.
-
-**11º, 12º e 13º PASSOS: DESAFIOS DE "PARKOUR"**
-Inicie os circuitos de parkour para testar a agilidade dos civis. É essencial explicar claramente as regras aos civis (o que é permitido e proibido, como burlar ou cortar caminho). Informe a duração da atividade (35-40 segundos), os comandos de início e o que debe ser feito ao término do tempo.
-*ATENÇÃO PONTUAÇÃO:* atribua 1,0 ponto a cada civil que concluir cada "parkour" com sucesso."""
-    },
-    "Passo 14 ao 17: Volver, Gramática e Notas": {
-        "titulo": "📘 Manual do Cabo — Passos 14 ao 17",
-        "texto": """**14º PASSO: APLIQUE OS COMANDOS VOLVER**
-Teste a capacidade dos civis de seguir comandos de movimentação com precisão.
-*Comandos:* DIREITA VOLVER! / ESQUERDA VOLVER! / RETAGUARDA VOLVER! / CENTRAL FACE!
-*ATENÇÃO PONTUAÇÃO:* atribua 0,5 ponto a cada civil que acertar todos os comandos.
-
-**15º PASSO: APLIQUE A AVALIAÇÃO GRAMATICAL**
-Será aplicada uma atividade escrita (mínimo 2 linhas completas). São permitidos apenas erros leves. O conteúdo deve ser coerente com o tema proposto. Não é permitido o uso de IA.
-*Temas:* Como foi o processo de recrutamento na sua opinião? / O que foi mais importante neste recrutamento para você? / O que você achou do meu recrutamento?
-*ATENÇÃO PONTUAÇÃO:* atribua até 2,0 pontos a cada civil que desenvolver o texto seguindo todas as orientações.
-
-**16º PASSO: APLIQUE O TESTE DE CONHECIMENTO (OPCIONAL)**
-Aplique uma avaliação teórica sobre temas das instruções recebidas (ex: O que é "PPAI"? O que é "PPSI"?). Útil para civis com desempenho parcial.
-*ATENÇÃO PONTUAÇÃO:* atribua 0,2 ponto a cada civil que acertar cada resposta.
-
-**17º PASSO: VALIDE A PONTUAÇÃO FINAL**
-Some as pontuações da prancheta e verifique quem atingiu a nota mínima. Mantenha tudo organizado para garantir uma avaliação justa."""
-    },
-    "Passo 18 ao 22: Resultados e Relatório": {
-        "titulo": "📘 Manual do Cabo — Passos 18 ao 22",
-        "texto": """**18º PASSO: COMUNIQUE OS RESULTADOS**
-Anuncie os resultados de forma clara e respeitosa aos participantes.
-
-**19º PASSO: COLETE A PROVA DO RECRUTAMENTO**
-Registre a aprovação com capturas de tela dos aprovados.
-
-**20º PASSO: VALIDE OS CIVIS APROVADOS NO RELATÓRIO DE EXÍLIO PERMANENTE**
-Confirme se algum participante está em exílio permanente ou possui mais de três exílios convencionais. Consulte no Discord, no canal "relatórios-de-exilio-permanente".
-
-**21º PASSO: REDIJA O RELATÓRIO DE RECRUTAMENTO VIA PRANCHETA**
-1) Abra a prancheta; 2) Limpe todas as observações; 3) Clique no ícone do "Sistema de Relatório"; 4) Selecione "Recrutamento"; 5) Selecione os aprovados (botão verde); 6) Selecione os reprovados (botão vermelho); 7) Clique em "Avancar"; 8) Clique em "Liberar acesso para editar"; 9) Revise e edite; 10) Copie o texto gerado.
-
-**22º PASSO: PUBLIQUE O RELATÓRIO DE RECRUTAMENTO NO CANAL DO EB (DISCORD)**
-*Regras fundamentais:*
-▪️ Não altere o modelo base.
-▪️ O relatório deve estar inteiramente em negrito.
-▪️ Não use itálico, sublinhado, emojis.
-▪️ Jamais utilize IA para gerar o relatório.
-▪️ Nunca publique um relatório sem provas anexadas.
-▪️ O número do relatório deve vir junto aos dois pontos: Relatório N°:01▪️ Não mencione o @ de outras pessoas.
-▪️ Não use ponto final nos itens "Civis", "Aprovados" e "Reprovados".
-▪️ Não comece as observações com letra maiúscula.
-▪️ Valide sempre o número do seu último relatório postado."""
-    },
-    "Passo 23: Aprovação na Comunidade": {
-        "titulo": "📘 Manual do Cabo — Passo 23",
-        "texto": """**23º PASSO: APROVE AS SOLICITAÇÕES DOS CIVIS NA COMUNIDADE (ROBLOX)**
-Por fim, acesse o grupo da comunidade e aceite as solicitações dos civis aprovados. Só realize a aprovação após concluir todas as etapas dos passos 25 e 26. Jamais aprove um civil antes da publicação oficial do relatório.
-
-**ATENÇÃO MÁXIMA:** Nunca clique em "Aceitar todos" ou "Recusar todos"! Se isso acontecer, você será automaticamente punido com rebaixamento, exílio e, dependendo da gravidade, até exílio permanente. FIQUE ATENTO: Os botões são parecidos e ficam muito próximos um do outro."""
-    },
-    "Regras e Promoção de Patente": {
-        "titulo": "📘 Manual do Cabo — Regras e Promoção",
-        "texto": """**4. REGRAS ESSENCIAIS SOB MEDIDAS DISCIPLINARES**
-1) Não desrespeite os civis.
-2) Nunca recrute um militar já alistado em outra instituição.
-3) Nunca abra o portão por motivos que não sejam o recrutamento.
-4) Nunca execute um civil sem antes orientá-lo sobre o motivo da reprovação.
-5) Se estiver apenas auxiliando, jamais execute um civil sem autorização do instrutor.
-6) Nunca favoreça um civil aplicando critérios especiais.
-7) Nunca deixe de aplicar uma etapa obrigatória.
-8) Nunca deixe de postar o relatório de recrutamento.
-9) Nunca aprove um civil de forma deliberada e sem os devidos critérios.
-10) Nunca realize um recrutamento em servidor privado.
-11) Nunca facilite ou favoreça a aprovação de um civil.
-12) Não conceda privilégios individuais usando o "Chat-Voice".
-13) Não realize o recrutamento por chat-voice.
-14) Respeite os limites e capacidades de cada civil.
-15) Nunca aplique pressão psicológica.
-16) Na comunidade, jamais clique em "Aceitar todos" ou "Reprovar todos".
-
-**5. DIRETRIZES PARA PROMOÇÃO DE PATENTE**
-▪️ **Como subir de patente?** Fazer a ESA. Antes, é necessário concluir a Capacitação de Patente (CP): entregar 3 relatórios de recrutamento e aguardar 3 dias.
-▪️ **Como faço a prova da ESA?** Acontecem aos domingos. Inscrição via formulário no canal oficial. Tempo: 1h30min.
-▪️ **Existe outra forma?** Não. O CFAP ajuda nos estudos, mas não substitui a ESA.
-▪️ **Fazer a ESA é obrigatório?** Só se quiser subir de patente.
-▪️ **Como estudar?** Documentos oficiais, leis, dicas de gramática e o CFAP.
-▪️ **O que fazer se aprovado?** Escolher um membro da ESA, enviar print da lista e seu nome de usuário do Roblox.
-▪️ **O que fazer se reprovado?** A equipe enviará a correção por e-mail. Continue estudando."""
-    }
+    "Introdução e Pontuação": {"titulo": "📘 Manual do Cabo — Introdução e Pontuação", "texto": "Bem-vindos, Cabos!"},
+    "Passo 1 ao 4: Preparação e Checagem": {"titulo": "📘 Manual do Cabo — Passos 1 ao 4", "texto": "Organize a fila e valide os civis."},
+    "Passo 5 ao 8: Detector, Instruções e Marcha": {"titulo": "📘 Manual do Cabo — Passos 5 ao 8", "texto": "Passe os civis pelo detector e aplique as instruções."},
+    "Passo 9 ao 13: Práticas e Parkour": {"titulo": "📘 Manual do Cabo — Passos 9 ao 13", "texto": "Aplique comandos falsos, JJ's e parkour."},
+    "Passo 14 ao 17: Volver, Gramática e Notas": {"titulo": "📘 Manual do Cabo — Passos 14 ao 17", "texto": "Aplique Volver, Gramática e valide notas."},
+    "Passo 18 ao 22: Resultados e Relatório": {"titulo": "📘 Manual do Cabo — Passos 18 ao 22", "texto": "Comunique resultados e publique o relatório."},
+    "Passo 23: Aprovação na Comunidade": {"titulo": "📘 Manual do Cabo — Passo 23", "texto": "Aprove os civis no Roblox."},
+    "Regras e Promoção de Patente": {"titulo": "📘 Manual do Cabo — Regras e Promoção", "texto": "Regras disciplinares e diretrizes de promoção."},
 }
 
-
-# ==============================
-# 📘 MANUAL DO RECRUTA
-# ==============================
 MANUAL_RECRUTA_DADOS = {
-    "Introdução": {
-        "titulo": "📘 Manual do Recruta — Introdução",
-        "texto": """Inicialmente gostaríamos de parabenizar você, o mais novo Recruta do Exército Brasileiro. O seu esforço durante o recrutamento foi reconhecido e fez com que você chegasse até aqui, parabéns.
-
-Agora iremos continuar com a fase de aprendizagem regras e "bizus" para você ter uma boa convivência e iniciar sua carreira com o "pé direito" no EB.
-
-Nas próximas páginas serão descritas todas as instruções necessárias para que você, Recruta, esteja no EB com as condições precisas para aprender e se portar."""
-    },
-    "Como se Verificar?": {
-        "titulo": "📘 Manual do Recruta — Como se Verificar?",
-        "texto": """Caso você seja um Recruta e já esteja dentro do grupo do Exército Brasileiro do Roblox, o próximo passo a ser seguido é o de entrar no grupo do Discord.
-
-**Passo 1:** Entre na página do Roblox. Enfim, entre no jogo da instituição.
-**Passo 2:** Agora, arraste sua tela para baixo, encontrando algo parecido com o ícone do Discord ou escrito como "Servidor" e clique nele. Lembrando que deve ter uma conta no Discord, caso não tenha, não conseguirá entrar no servidor.
-**Passo 3:** Agora que já entrou no Discord da instituição, clique no canal chamado "[✓] verificação".
-**Passo 4:** Clique em "Verify with Bloxlink" e logo em seguida irá receber sua patente."""
-    },
-    "Como Subir de Patente?": {
-        "titulo": "📘 Manual do Recruta — Como Subir de Patente?",
-        "texto": """Atualmente há duas formas de você, Recruta, subir de patente, sendo elas:
-
-**FORMULÁRIOS:** os formulários são como se fosse uma prova que você realizou e caso possua a nota suficiente para aprovação, seu nome é postado no canal de relatórios de treino, sendo promovido para Soldado. Qualquer Recruta pode realizar o formulário, desde que sempre siga algumas regras, sendo elas:
-I. NUNCA peça resposta do formulário.
-II. NUNCA diga que fez o formulário.
-III. NUNCA peça para que um Oficial poste um formulário.
-IV. NUNCA dê a resposta de formulário para outros.
-V. NUNCA use inteligência artificial (IA) para fazer um formulário.
-VI. NUNCA cole.
-
-**TREINAMENTOS:** os treinamentos são provas práticas no qual farás e caso consiga uma pontuação suficiente poderá ser promovido para Soldado. Os treinamentos normalmente sempre serão postados no canal chamado "[⏰] horários"."""
-    },
-    "Advertências e Punições": {
-        "titulo": "📘 Manual do Recruta — Advertências e Punições",
-        "texto": """Nossas legislações são feitas para serem cumpridas, porém, existem diversos casos onde infratores delas acabam infringindo elas e estarão sujeitos às seguintes penalidades e formas de advertências:
-I - Aviso verbal
-II - Punição
-III - Rebaixamento
-IV - Exílio
-V - Exílio permanente
-VI - Banimento por IP.
-
-**O quadro a seguir estabelece as penalidades aplicáveis a cada artigo da legislação:**
-➔ Artigo 7 – Exílio permanente;
-➔ Artigo 8 – Exílio permanente;
-➔ Artigo 9 – Punição em JJ's, rebaixamento ou exilio;
-➔ Artigo 10 – Rebaixamento ou exílio;
-➔ Artigo 11 – Exílio;
-➔ Artigo 12 – Exílio;
-➔ Artigo 13 – Exílio;
-➔ Artigo 14 – Punição em JJ's ou rebaixamento;
-➔ Artigo 15 – Exílio;
-➔ Artigo 16 – Punição em JJ's até exílio permanente;
-➔ Artigo 17 – Rebaixamento para Graduado;
-➔ Artigo 18 – Exílio;
-➔ Artigo 19 – Punição em JJ's ou exílio;
-➔ Artigo 20 – Punição em JJ's (casos leves) ou exílio permanente (em caso de tentativa de burlar o sistema de relatórios);
-➔ Artigo 21 – Exílio;
-➔ Artigo 22 – Exílio permanente;
-➔ Artigo 23 – Punição em JJ's até exílio;
-➔ Artigo 24 – Advertência ou rebaixamento;
-➔ Artigo 25 – Exílio permanente;
-➔ Artigo 27 – Exílio permanente;
-➔ Artigo 28 – Exílio;
-➔ Artigo 29 – Exílio permanente;
-➔ Artigo 30 – Exílio permanente;
-➔ Artigo 31 – Exílio permanente;
-➔ Artigo 32 – Rebaixamento e demissão do batalhão;
-➔ Artigo 33 – Exílio permanente;
-➔ Artigo 34 – Exílio;
-➔ Artigo 35 – Exílio até exílio permanente;
-➔ Artigo 36 – Exílio;
-➔ Artigo 37 – Exílio;
-➔ Artigo 43 – Exílio;
-➔ Artigo 44 – Rebaixamento para Cabo;
-➔ Artigo 47 – Rebaixamento para Cabo;
-➔ Artigo 53 – Exílio permanente;
-➔ Artigo 54 – Exílio;
-➔ Artigo 55 – Banimento;
-➔ Artigo 56 – Exílio; se comprovada má-fé, exílio permanente;
-➔ Artigo 57 – Exílio permanente;
-➔ Artigo 59 – Exílio permanente;
-➔ Artigo 60 – Advertência ou rebaixamento;
-➔ Artigo 61 – Rebaixamento ou exílio;
-➔ Artigo 64 – Exílio até exílio permanente;
-➔ Artigo 65 – Exílio permanente."""
-    },
-    "Sua Função como Recruta": {
-        "titulo": "📘 Manual do Recruta — Sua Função",
-        "texto": """Como Recruta, você desempenha funções essenciais para a ordem, disciplina e segurança do aquartelamento. Abaixo estão suas responsabilidades explicadas de forma clara e objetiva:
-
-**I - Garantir a segurança interna e externa do quartel.**
-→ Sua principal obrigação é zelar pela proteção do aquartelamento, tanto na parte interna quanto na externa, sempre respeitando os limites de atuação do Recruta. Em situações extremas e devidamente justificadas, o uso da força pode ser necessário, sempre seguindo as regras e normas vigentes.
-
-**II – Manter os civis afastados do portão e impedir desordens.**
-→ Você deve orientar e afastar civis que se aproximarem do portão sem autorização, prevenindo tumultos, badernas e qualquer comportamento que possa comprometer a rotina do quartel ou a segurança dos militares.
-
-**III - Informar superiores sobre badernas e condutas inadequadas.**
-→ Se identificar civis ou outros Recrutas causando baderna, desrespeitando normas ou insistindo em comportamentos inadequados, é seu dever comunicar imediatamente aos superiores. Civis reincidentes podem ser registrados em uma espécie de "lista restritiva", o que impede sua entrada futura no meio militar. Cada caso será avaliado conforme a gravidade da atitude e as regras internas do Exército.
-
-**IV - Realizar auxílios em Recrutamentos de seus superiores hierárquicos.**
-→ Como Recruta, é seu dever auxiliar seus superiores durante processos de recrutamento, garantindo que todo o procedimento ocorra de forma organizada, disciplinada e dentro das normas. Esse auxílio inclui orientar civis que chegam para o recrutamento, manter a ordem no ambiente, prestar informações básicas quando solicitado e apoiar o superior responsável em qualquer necessidade operacional. O Recruta não toma decisões no processo, mas atua como apoio para agilizar, organizar e assegurar que o recrutamento siga os padrões estabelecidos pelo Exército. Seu comportamento deve demonstrar disciplina, postura militar e respeito à hierarquia, fortalecendo a imagem da instituição e contribuindo diretamente para a formação de novos integrantes."""
-    },
-    "Capacitação de Patente (CP)": {
-        "titulo": "📘 Manual do Recruta — Capacitação de Patente",
-        "texto": """A Capacitação de Patente (CP) é o período obrigatório que o militar deve cumprir antes de estar apto a uma nova promoção, desde que seja aprovado nos treinamentos exigidos. Ela existe para manter equilíbrio nas promoções e garantir tempo suficiente para o desenvolvimento das habilidades necessárias à patente atual.
-
-A CP é contada em tempo corrido: cada dia representa 24 horas após a publicação do relatório oficial. Após ser promovido, o militar deve cumprir a quantidade mínima de recrutamentos exigida para sua nova patente. Esta contagem é acumulativa, ou seja, não reinicia a cada promoção — apenas continua a partir do número já alcançado.
-
-As CP's são zeradas no momento da promoção, reiniciando automaticamente o tempo necessário para a próxima progressão.
-
-**Exemplo:** fui promovido dia 21/12/2024 às 21:39. Se você realizar qualquer tentativa de subida de patente, antes do dia 22/12/2024 às 21:39, não será promovido.
-
-**Para quem for Cabo ou superior:** deve a cada promoção, realizar a quantidade de relatórios de recrutamentos que é pedido ao lado da capacitação de dias.
-
-**Exemplo:** sou Terceiro-Sargento e desejo me tornar Segundo-Sargento e passei na ESA anteriormente. Possuo 0 relatórios de recrutamentos que foram resetados, mas pode dar continuidade ao número de relatórios normalmente, ou seja, os 3 que chegou a realizar como Cabo. Então, para se tornar Segundo-Sargento, deve realizar 5 relatórios de recrutamentos e esperar 4 dias para subir de patente."""
-    },
-    "Cursos": {
-        "titulo": "📘 Manual do Recruta — Cursos",
-        "texto": """Vocês como Recrutas, contém direitos de participação em cursos especializados em áreas específicas. No caso somente de Recrutas ou Praças, existe somente um curso no qual serve para aperfeiçoamento de Praças, conhecido como **CFAP (Curso de Formação e Aperfeiçoamento de Praças)**.
-
-Irão encontrá-lo na categoria de "Cursos". Qualquer Recruta, Soldado ou Cabo pode fazê-lo."""
-    },
-    "Denúncias": {
-        "titulo": "📘 Manual do Recruta — Denúncias",
-        "texto": """Existem diversas formas de realizar uma denúncia no âmbito do Discord, e irei mostrar todos esses métodos para que tentem utilizar quaisquer dessas opções viáveis e não omitem nada que envolva um infrator na quebra das normas.
-
-**1. Tíquetes**
-Há como vocês realizarem denúncias através de tíquetes, no servidor de tíquetes.
-Realização de denúncias; Respostas de dúvidas; Solicitação de evidências de exílios e rebaixamentos; Contato com o suporte.
-**Convite:** https://discord.gg/fmBXTPBjYw
-
-*Para realizar uma abertura de tíquete de denúncias, basta vir na aba "Solicitar Suporte" > "[🎫] abrir-tiquete". E, abrir ademais opções dentro do canal no "Ticket Tool", mostrando 4 categorias de aberturas, basta clicar em "Denúncias".*
-
-**2. Privado de um membro da Secretária Geral do Exército**
-Basta entrar em contato com algum membro da Secretaria, que eles podem te atender via privado para pegar todas suas denúncias. Lembrando que não podem conversar com Oficial em privado devido ao Artigo 17, mas qualquer outro que não seja Oficial, de preferência da Secretária Geral do Exército, irão ajudar muito vocês.
-
-**3. Blox.Report**
-O Blox.Report é um novo método utilizado recentemente em nosso servidor, disponível para Cabos, Graduados e booster's do servidor. Portanto, caso tenha alguma denúncia, pode mandar para essas pessoas citadas, que eles poderão encaminhar através do BloxReport."""
-    },
-    "Conduta e Vestimenta": {
-        "titulo": "📘 Manual do Recruta — Conduta e Vestimenta",
-        "texto": """Você como Recruta, deve-se atentar a normas e questões do cotidiano.
-
-**Conduta**
-➡️ Em todo momento, você deve manter postura respeitosa com todos ao seu redor. Como Recruta, estará constantemente diante de militares hierarquicamente superiores, e por isso é essencial obedecer prontamente e oferecer auxílio sempre que necessário.
-
-Um exemplo de boa conduta é, ao solicitar "PPA!" e ter a permissão concedida, agir de forma organizada e colaborativa: ajude no que for preciso, sem atrapalhar o instrutor do recrutamento, evitando permanecer colado a ele e garantindo espaço adequado para os demais militares.
-
-Seja responsável, tenha iniciativa e mantenha uma postura firme e ativa. Um bom Recruta é aquele que contribui com todos, demonstra disciplina e fortalece o ambiente militar com suas atitudes.
-
-**Vestimenta**
-Atentem-se sempre às roupas que utilizam. É permitido usar qualquer vestimenta que faça referência ao militarismo, desde que não contenha símbolos, insígnias e identificações de Divisões, Cursos ou Subdivisões, pois essas são restritas e não devem ser utilizadas por quem não as possui.
-
-Priorize itens como boinas, coletes, mochilas, máscaras, óculos e acessórios militares em geral. A maioria desses itens é opcional, porém a boina é obrigatória, podendo ser substituída apenas por um gorro ou chapéu, caso autorizado.
-
-Por fim, evite utilizar qualquer tipo de fardamento pertencente a Divisões, Cursos ou unidades específicas, preservando o respeito à hierarquia."""
-    }
+    "Introdução": {"titulo": "📘 Manual do Recruta — Introdução", "texto": "Bem-vindo ao Exército Brasileiro!"},
+    "Como se Verificar?": {"titulo": "📘 Manual do Recruta — Como se Verificar?", "texto": "Siga os passos para se verificar no Discord."},
+    "Como Subir de Patente?": {"titulo": "📘 Manual do Recruta — Como Subir de Patente?", "texto": "Formulários e treinamentos."},
+    "Advertências e Punições": {"titulo": "📘 Manual do Recruta — Advertências e Punições", "texto": "Artigos e penalidades."},
+    "Sua Função como Recruta": {"titulo": "📘 Manual do Recruta — Sua Função", "texto": "Segurança, disciplina e auxílio."},
+    "Capacitação de Patente (CP)": {"titulo": "📘 Manual do Recruta — Capacitação de Patente", "texto": "Tempo e relatórios necessários."},
+    "Cursos": {"titulo": "📘 Manual do Recruta — Cursos", "texto": "CFAP disponível para Recrutas."},
+    "Denúncias": {"titulo": "📘 Manual do Recruta — Denúncias", "texto": "Tíquetes, privado SGEx, Blox.Report."},
+    "Conduta e Vestimenta": {"titulo": "📘 Manual do Recruta — Conduta e Vestimenta", "texto": "Postura e vestimenta militar."},
 }
 
-
-# ==============================
-# 🗳️ HISTÓRICO PRESIDENCIAL
-# ==============================
 HISTORICO_PRESIDENCIAL_DADOS = {
     "Lista Completa": {
         "titulo": "🗳️ Histórico Presidencial — Lista Completa",
-        "texto": """**PRIMEIRA ELEIÇÃO PRESIDENCIAL**
-▪️ **Presidente:** xPlayDarkOFCx
-▪️ **Vice-Presidente:** XTheGeovaManX
-*Eleitos no dia 26/03/2023*
-
-**SEGUNDA ELEIÇÃO PRESIDENCIAL**
-▪️ **Presidente:** xPlayDarkOFCx
-▪️ **Vice-Presidente:** 64x99s
-*Eleitos no dia 26/11/2023*
-
-**TERCEIRA ELEIÇÃO PRESIDENCIAL**
-▪️ **Presidente:** IFelipe_GT3I
-▪️ **Vice-Presidente:** Naremató
-*Eleitos no dia 26/07/2024*
-
-**QUARTA ELEIÇÃO PRESIDENCIAL**
-▪️ **Presidente:** ProGamers2k23
-▪️ **Vice-Presidente:** GiihRamos
-*Eleitos no dia 26/03/2025*
-
-**QUINTA ELEIÇÃO PRESIDENCIAL**
-▪️ **Presidente:** ivan4015
-▪️ **Vice-Presidente:** Mary091314
-*Eleitos no dia 26/11/2025*
-
-**SEXTA ELEIÇÃO PRESIDENCIAL**
-▪️ **Presidente:** vZeddy
-▪️ **Vice-Presidente:** xPlayDarkOFCx
-*Eleitos no dia 26/07/2026*"""
+        "texto": """**1ª Eleição:** xPlayDarkOFCx + XTheGeovaManX — 26/03/2023
+**2ª Eleição:** xPlayDarkOFCx + 64x99s — 26/11/2023
+**3ª Eleição:** IFelipe_GT3I + Naremató — 26/07/2024
+**4ª Eleição:** ProGamers2k23 + GiihRamos — 26/03/2025
+**5ª Eleição:** ivan4015 + Mary091314 — 26/11/2025
+**6ª Eleição:** vZeddy + xPlayDarkOFCx — 26/07/2026""",
     },
     "Últimas Eleições": {
         "titulo": "🗳️ Histórico Presidencial — Últimas Eleições",
-        "texto": """**QUARTA ELEIÇÃO PRESIDENCIAL**
-▪️ **Presidente:** ProGamers2k23
-▪️ **Vice-Presidente:** GiihRamos
-*Eleitos no dia 26/03/2025*
-
-**QUINTA ELEIÇÃO PRESIDENCIAL**
-▪️ **Presidente:** ivan4015
-▪️ **Vice-Presidente:** Mary091314
-*Eleitos no dia 26/11/2025*
-
-**SEXTA ELEIÇÃO PRESIDENCIAL**
-▪️ **Presidente:** vZeddy
-▪️ **Vice-Presidente:** xPlayDarkOFCx
-*Eleitos no dia 26/07/2026*"""
-    }
+        "texto": """**4ª Eleição:** ProGamers2k23 + GiihRamos — 26/03/2025
+**5ª Eleição:** ivan4015 + Mary091314 — 26/11/2025
+**6ª Eleição:** vZeddy + xPlayDarkOFCx — 26/07/2026""",
+    },
 }
 
-
-# ==============================
-# 🏷️ PRONOMES
-# ==============================
 PRONOMES_DADOS = {
-    "Geral e Hierarquia": {
-        "titulo": "🏷️ Pronomes — Geral e Hierarquia",
-        "texto": """**NO CONTEXTO MILITAR, "PATENTE", "POSTO" E "GRADUAÇÃO" SÃO TERMOS RELACIONADOS À HIERARQUIA, MAS CADA UM POSSUI SIGNIFICADO ESPECÍFICO.**
-
-**1. Patente:**
-É o termo abrangente que designa o título ou distinção conferida a um militar, englobando **Oficiais** e **Praças**. A patente representa oficialmente a posição hierárquica dentro da instituição.
-
-**2. Posto:**
-Aplica-se exclusivamente aos **Oficiais** (por exemplo: Tenente, Capitão, Major). O posto indica uma posição elevada na hierarquia e está associado a funções de comando.
-
-**3. Graduação:**
-Refere-se especificamente à posição hierárquica dos **Graduados** (como Sargentos e Subtenentes).
-
-- Postos são destinados aos **Oficiais**.
-- Graduações aplicam-se aos **Graduados**.
-- Patente é o conceito amplo que engloba ambos.
-
-**Art. 14 – Da Utilização dos Pronomes**
-*Art. 14 — Fica estabelecida a obrigatoriedade da utilização de pronomes e formas de tratamento apropriadas em todas as comunicações dirigidas aos militares do Exército Brasileiro, sejam elas verbais ou escritas, assegurando o respeito à hierarquia, à disciplina e às tradições militares.*
-Essa obrigatoriedade inclui a aplicação adequada do pronome "Senhor", quando pertinente, bem como o endereçamento correto conforme posto ou graduação, conforme descrito nas diretrizes abaixo."""
-    },
-    "Autoridades e Oficiais Generais": {
-        "titulo": "🏷️ Pronomes — Autoridades e Oficiais Generais",
-        "texto": """**1. Autoridades Superiores e Governo Federal**
-❖ **Desenvolvedores**
-➔ *Apex_Hard* - Embora não tenha sido informado qualquer pronome de referência, deve-se manter o devido respeito ao dirigir-se a ele.
-➔ *Manager* - Senhor(a) Manager
-
-❖ **Supremo Tribunal Federal**
-➔ *[STF]* - Vossa Excelência
-
-❖ **Tribunal Superior Eleitoral**
-➔ *[TSE]* - Vossa Excelência
-
-❖ **Governo Federal**
-➔ *Presidente da República* - Presidente ou Vossa Excelência
-➔ *Vice-Presidente da República* - Vice-Presidente ou Vossa Excelência
-
-**2. Alto Comando do Exército**
-*Modelo:* Senhor + Posto + Nome de Guerra
-*Exemplos:*
-Senhor(a) Comandante (Nome de Guerra) | Comandante (Nome de Guerra)
-Senhor(a) Subcomandante (Nome de Guerra) | Subcomandante (Nome de Guerra)
-
-**3. Oficiais Generais**
-*Modelo:* Senhor + Posto + Nome de Guerra
-*Exemplos:*
-Senhor(a) General-de-Exército (Nome de Guerra) ou Senhor(a) General (Nome de Guerra)
-Senhor(a) General-de-Divisão (Nome de Guerra) ou Senhor(a) General (Nome de Guerra)
-Senhor(a) General-de-Brigada (Nome de Guerra) ou Senhor(a) General (Nome de Guerra)"""
-    },
-    "Oficiais e Praças": {
-        "titulo": "🏷️ Pronomes — Oficiais e Praças",
-        "texto": """**4. Oficiais Superiores**
-*Modelo:* Senhor + Posto + Nome de Guerra
-*Exemplos:*
-Senhor(a) Coronel (Nome de Guerra) ou Coronel (Nome de Guerra)
-Senhor(a) Tenente-Coronel (Nome de Guerra) ou Tenente-Coronel (Nome de Guerra)
-Senhor(a) Major (Nome de Guerra) ou Major (Nome de Guerra)
-
-**5. Oficiais Intermediários**
-*Modelo:* Senhor + Posto + Nome de Guerra
-*Exemplos:*
-Senhor(a) Capitão ou Capitão (Nome de Guerra)
-Senhor(a) Capitão ou Capitão (Nome de Guerra)
-
-**6. Oficiais Subalternos**
-*Modelo:* Senhor + Posto + Nome de Guerra
-*Exemplos:*
-Senhor Primeiro-Tenente ou Tenente (Nome de Guerra)
-Senhor Segundo-Tenente ou Tenente (Nome de Guerra)
-Senhor Aspirante-a-Oficial ou Tenente (Nome de Guerra)
-
-**7. Graduados**
-O uso de "Senhor" permanece obrigatório em comunicações formais — conforme o Art. 14
-*Modelos:* Senhor + Graduação + Nome de Guerra (formal) | Graduação + Nome de Guerra (no cotidiano)
-*Exemplos:*
-Senhor Subtenente (Nome de Guerra) | Subtenente (Nome de Guerra)
-Senhor Primeiro-Sargento (Nome de Guerra) | Sargento (Nome de Guerra)
-Senhor Segundo-Sargento (Nome de Guerra) | Sargento (Nome de Guerra)
-Senhor Terceiro-Sargento (Nome de Guerra) | Sargento (Nome de Guerra)
-
-**8. Praças**
-*Modelos:* Senhor + Patente + Nome de Guerra (formal) | Patente + Nome de Guerra (uso cotidiano)
-*Exemplos:*
-Senhor Cabo (Nome de Guerra) | Cabo (Nome de Guerra)
-Senhor Soldado (Nome de Guerra) | Soldado (Nome de Guerra)
-Recruta (Nome de Guerra)"""
-    },
-    "Divisões/Unidades Administrativas": {
-        "titulo": "🏷️ Pronomes — Divisões/Unidades Administrativas",
-        "texto": """**Centro de Inteligência do Exército (CIE)**
-❖ **Alto Comando**
-➔ [Cmt-CIE] - Senhor(a) Comandante
-➔ [Dir-CIE] - Senhor(a) Diretor(a)
-❖ **Alto Escalão**
-➔ [Coms-Intlg-CIE] - Senhor(a) Comissário(a) de Inteligência
-➔ [Insp-CIE] - Senhor(a) Inspetor(a)
-➔ [Pto-Crim-CIE] - Senhor(a) Perito(a) Criminal
-➔ [Prom-Exec-CIE] - Senhor(a) Promotor(a) Executivo
-❖ **Agentes Superiores**
-➔ [Ag-Esp-CIE] - Senhor(a) Agente Especial
-➔ [Sup-Inv-CIE] - Senhor(a) Superintendente Investigativo
-➔ [Ch-Gab-CIE] - Senhor(a) Chefe de Gabinete
-➔ [Sup-CIE] - Senhor(a) Supervisor(a)
-➔ [Del-CIE] - Senhor(a) Delegado(a)
-❖ **Agentes**
-➔ [Ag-CIE] ou [Ag-Jr-CIE] - Agente
-❖ **Estagiários**
-➔ [Est-CIE] - Estagiário"""
-    },
-    "Divisões Operacionais": {
-        "titulo": "🏷️ Pronomes — Divisões Operacionais",
-        "texto": """**Batalhão de Polícia do Exército (BPE)**
-❖ **Alto Comando/Oficiais**
-➔ [Ten-PE] ou Superior - Senhor(a) Policial
-❖ **Graduados e Praças**
-➔ [Sd-PE] ou Superior - Policial
-❖ **Candidatos**
-➔ [C-PE] - Candidato
-
-**Batalhão de Forças Especiais (BFEsp)**
-❖ **Alto Comando/Oficiais**
-➔ [FE-Ten] ou Superior - Senhor(a) Fantasma
-❖ **Graduados e Praças**
-➔ [FE-Sd] ou Superior - Fantasma
-❖ **Candidatos**
-➔ [FE-C] - Candidato
-
-**Batalhão de Ações de Comandos (BAC)**
-❖ **Alto Comando**
-➔ [BAC-S Cmt] ou Superior - Senhor(a) Comandos
-❖ **Graduados, Praças e Oficiais**
-➔ [BAC-Sd] ou Superior - Comandos
-❖ **Candidatos**
-➔ [BAC-A] - Aluno ou Caveira
-
-**Comando de Operações Especiais (COpEsp)**
-❖ **Alto Comando/Oficiais**
-➔ [COpEsp] Oficial de Operações ou Superior - Senhor(a) Espectro
-❖ **Graduados/Praças**
-➔ [COpEsp] Operador de Campo ou Superior - Espectro"""
-    },
-    "Subdivisões": {
-        "titulo": "🏷️ Pronomes — Subdivisões",
-        "texto": """**Superior Tribunal Militar (STM)**
-➔ Magistrado/Juiz - Meritíssimo(a) ou Vossa Excelência
-➔ Escrevente - Senhor(a) Escrevente
-➔ Promotor - Senhor(a) Promotor(a)
-➔ Advogado - Doutor(a)
-➔ Analista - Senhor(a) Analista(a)
-➔ Consultor - Senhor(a) Consultor(a)
-
-**Secretaria Geral do Exército (SGEx)**
-❖ **Alto Comando**
-➔ Secretário(a)-Geral - Vossa Excelência
-➔ Secretário Adjunto - senhor(a) Adjunto
-➔ Secretário de Departamento - senhor(a) Secretário(a)
-❖ **Administradores**
-➔ Diretor - Diretor(a)
-➔ Inspetor - Inspetor(a)
-➔ Coordenador - Coordenador(a)
-➔ Supervisor - Secretário(a)
-❖ **Nível de Ingresso**
-➔ Auxiliar-Superior - Auxiliar-Superior
-➔ Analista - Analista
-➔ Aprendiz - Aprendiz"""
-    },
-    "Cursos": {
-        "titulo": "🏷️ Pronomes — Cursos",
-        "texto": """**Escola de Sargentos das Armas (ESA)**
-❖ **Alto Comando**
-➔ Diretor-Geral - Senhor(a) Diretor(a)-Geral
-➔ Diretor - Senhor(a) Diretor(a)
-❖ **Alto Escalão**
-➔ Instrutor-Chefe - Senhor(a) Instrutor-Chefe
-➔ Adjunto de Diretoria - Senhor(a) Adjunto de Diretoria
-❖ **Administração**
-➔ Adjunto de Comando - Senhor(a) Adjunto de Comando
-➔ Coordenador - Senhor(a) Coordenador
-❖ **Coordenação**
-➔ Supervisor ou Supervisor em Treinamento - Senhor(a) Supervisor(a)
-❖ **Equipe de Instrução**
-➔ Instrutor ou Instrutor em Treinamento - Senhor(a) Instrutor(a)
-➔ Monitor - Senhor(a) Monitor(a)
-
-**Curso de Formação e Aperfeiçoamento de Praças (CFAP)**
-❖ **Diretoria**
-➔ Diretor-Geral - Senhor(a) Diretor(a)-Geral
-➔ Diretor - Senhor(a) Diretor(a)
-➔ Diretor-Adjunto - Senhor(a) Adjunto(a)
-❖ **Coordenação**
-➔ Adjunto de Comando - Senhor(a) Adjunto de Comando
-➔ Coordenador - Senhor(a) Coordenador(a)
-➔ Supervisor ou Supervisor em Treinamento - Senhor(a) Supervisor(a)
-❖ **Equipe de Instrução**
-➔ Instrutor-Chefe - Senhor(a) Instrutor-Chefe
-➔ Instrutor ou Instrutor em Treinamento - Senhor(a) Instrutor(a)
-➔ Auxiliar - Auxiliar
-
-**Escola de Reabilitação de Punitividades (ERP)**
-❖ **Direção**
-➔ Diretor - Senhor(a) Diretor(a)
-➔ Vice-Diretor - Senhor(a) Diretor(a)
-➔ Adjunto - Senhor(a) Adjunto(a)
-❖ **Gerência**
-➔ Gerente - Senhor(a) Gerente
-➔ Contador - Contador(a)
-❖ **Organização**
-➔ Coordenador - Coordenador(a)
-➔ Analista - Analista
-❖ **Instrução**
-➔ Promotor - Promotor(a)
-➔ Procurador - Procurador(a)
-
-**Curso de Liderança e Estratégia Avançada (CLEA)**
-❖ **Diretoria**
-➔ Diretor-Geral - Senhor(a) Diretor(a)-Geral
-➔ Diretor Administrativo - Senhor(a) Diretor(a) Administrativo(a)
-➔ Diretor Adjunto Gerencial - Senhor(a) Diretor(a) Adjunto Gerencial
-❖ **Coordenação**
-➔ Chefe Administrativo - Senhor(a) Chefe Administrativo(a)
-➔ Coordenador Administrativo - Senhor(a) Coordenador(a) Administrativo(a)
-➔ Supervisor Operacional - Senhor(a) Supervisor(a) Operacional
-➔ Supervisor Estratégico - Senhor(a) Supervisor(a) Estratégico(a)
-❖ **Equipe de Instrução**
-➔ Instrutor Estratégico - Senhor(a) Instrutor(a) Estratégico(a)
-➔ Instrutor Operacional - Senhor(a) Instrutor(a) Operacional
-➔ Auxiliar Estratégico - Senhor(a) Auxiliar Estratégico(a)
-➔ Auxiliar Operacional - Senhor(a) Auxiliar Operacional
-
-**Centro de Instrução de Operações Urbanas (CIOU)**
-❖ **Alto Comando**
-➔ Diretor-Geral - Senhor(a) Diretor(a)-Geral
-➔ Diretor - Senhor(a) Diretor(a)
-❖ **Alto Escalão**
-➔ Instrutor-Chefe - Senhor(a) Instrutor-Chefe
-➔ Adjunto de Diretoria - Senhor(a) Adjunto de Diretoria
-❖ **Coordenação**
-➔ Supervisor ou Supervisor em Treinamento - Senhor(a) Supervisor(a)
-❖ **Equipe de Instrução**
-➔ Instrutor ou Instrutor em Treinamento - Senhor(a) Instrutor(a)
-➔ Monitor - Senhor(a) Monitor(a)
-
-**Escola Preparatória de Cadetes do Exército (EsPCEx)**
-❖ **Direção**
-➔ Diretor - Senhor(a) Diretor(a)
-❖ **Equipe de Instrução**
-➔ Instrutor - Senhor(a) Instrutor(a)
-❖ **Formados**
-➔ Patente do Oficial - Senhor(a) + Posto + Nome de Guerra
-❖ **Aluno**
-➔ Aluno - Cadete ou Aluno"""
-    },
-    "Setores": {
-        "titulo": "🏷️ Pronomes — Setores",
-        "texto": """**Setor de Comunicação Institucional (SCI)**
-❖ **Gabinete Superior**
-➔ Diretora do Jornal - Senhor(a) Diretor(a)
-➔ Vice-Diretor - Senhor(a) Vice-Diretor(a)
-❖ **Comando Editorial**
-➔ Coordenador de Edições - Senhor(a) Coordenador(a)
-➔ Editor-Chefe - Editor(a)-Chefe
-❖ **Setor de Comunicação Institucional**
-➔ Redator - Senhor(a) Redator(a)
-➔ Jornalista - Jornalista
-➔ Repórter - Repórter
-
-**Investidores**
-➔ Diretor de Eventos - Senhor(a) Diretor(a)
-➔ Vice Diretor de Eventos - Senhor(a) Vice-Diretor(a)
-➔ Coordenador de Eventos - Senhor(a) Coordenador(a)
-➔ Gerente de Eventos - Senhor(a) Gerente
-➔ Supervisor de Eventos - Senhor(a) Supervisor(a)
-➔ Investidor - Investidor(a)
-➔ Investidor em Treinamento - Investidor(a)"""
-    }
+    "Geral e Hierarquia": {"titulo": "🏷️ Pronomes — Geral e Hierarquia", "texto": "Patente, Posto e Graduação."},
+    "Autoridades e Oficiais Generais": {"titulo": "🏷️ Pronomes — Autoridades e Oficiais Generais", "texto": "Governo Federal, ACE e Generais."},
+    "Oficiais e Praças": {"titulo": "🏷️ Pronomes — Oficiais e Praças", "texto": "Superiores, Intermediários, Subalternos, Graduados e Praças."},
+    "Divisões/Unidades Administrativas": {"titulo": "🏷️ Pronomes — Divisões/Unidades Administrativas", "texto": "CIE e unidades administrativas."},
+    "Divisões Operacionais": {"titulo": "🏷️ Pronomes — Divisões Operacionais", "texto": "BPE, BFEsp, BAC e COpEsp."},
+    "Subdivisões": {"titulo": "🏷️ Pronomes — Subdivisões", "texto": "STM e SGEx."},
+    "Cursos": {"titulo": "🏷️ Pronomes — Cursos", "texto": "ESA, CFAP, ERP, CLEA, CIOU e EsPCEx."},
+    "Setores": {"titulo": "🏷️ Pronomes — Setores", "texto": "SCI e Investidores."},
 }
 
-
-# ==============================
-# 🗂️ NORMAS E PROCEDIMENTOS
-# ==============================
 NORMAS_DADOS = {
-    "Introdução": {
-        "titulo": "🗂️ Normas e Procedimentos — Introdução",
-        "texto": """A Secretaria-Geral do Exército (SGEx) é o órgão responsável pela análise, autorização e arquivamento de diversas solicitações administrativas realizadas pelos militares da instituição. Para assegurar organização, transparência e controle institucional, todas as solicitações descritas neste documento devem ser formalizadas exclusivamente por meio de tíquete no STM-SGEx. 
-
-Link de convite: https://discord.com/invite/fsc24A6X5a"""
-    },
-    "Artigo 37 (Relacionamentos)": {
-        "titulo": "🗂️ Normas — Artigo 37 (Relacionamentos)",
-        "texto": """**O que é:**
-O registro previsto no Artigo 37 consiste na formalização oficial de relacionamentos entre militares, a fim de garantir controle institucional, evitar conflitos de interesse e assegurar o cumprimento de restrições hierárquicas e funcionais.
-
-**Política Atualizada:**
-O Artigo 37 passa a focar exclusivamente na prevenção de conflitos de interesse e na manutenção da conduta profissional. Relacionamentos são permitidos dentro da instituição, desde que não interfiram nas atividades funcionais, não gerem favorecimento e não comprometam a disciplina. A antiga obrigatoriedade de comunicar relacionamentos à Secretária Geral do Exército e ao Alto Comando do Exército está revogada, adotando-se agora uma política menos invasiva e mais adequada ao respeito individual.
-
-**Privacidade e Conduta:**
-Apesar de permitido o vínculo afetivo, qualquer forma de demonstração de afeto (atitudes românticas ou similares) permanece estritamente proibida em todos os ambientes institucionais. A privacidade é preservada, desde que condutas pessoais não ultrapassem o âmbito privado nem afetem a imagem, a ordem e a neutralidade da instituição.
-
-**Orientações Finais:**
-Caso um relacionamento gere conflito funcional comprovado, a instituição poderá realizar realocação, restrição de atuação conjunta ou, em último caso, remoção de função, garantindo imparcialidade e disciplina."""
-    },
-    "Mudança de Nome (Roblox)": {
-        "titulo": "🗂️ Normas — Mudança de Nome (Roblox)",
-        "texto": """**O que é:**
-A mudança de nome é destinada aos militares que desejam alterar seu nickname no Roblox por motivos diversos, tais como adequação institucional, correção de nomenclatura, evitar nomes impróprios ou alinhar sua identificação com padrões internos.
-
-**Por que abrir tíquete / O processo envolve:**
-- Verificação da disponibilidade de recursos (Robux);
-- Avaliação dos motivos apresentados;
-- Autorização do Alto Comando do Exército (ACE) ou do Governo Federal;
-- Registro oficial da alteração para preservação da consistência documental.
-
-**Como solicitar:**
-O militar deve criar um tíquete informando seu motivo e o novo nome desejado. A SGEx analisará, solicitará autorização e, quando aprovado, registrará o arquivamento."""
-    },
-    "Troca de Conta (Discord)": {
-        "titulo": "🗂️ Normas — Troca de Conta (Discord)",
-        "texto": """**O que é:**
-A troca de conta do Discord é destinada aos militares que necessitam migrar para outra conta por questões de segurança, perda de acesso ou ajustes pessoais.
-
-**Por que abrir tíquete:**
-A solicitação via tíquete assegura:
-- Verificação da autenticidade das contas envolvidas;
-- Análise do motivo da troca;
-- Autorização institucional;
-- Registro correto para evitar inconsistências em históricos, relatórios e documentos.
-
-**Como solicitar:**
-O solicitante deve abrir um tíquete, apresentar as informações da conta antiga e da nova, e aguardar a deliberação da SGEx e do ACE."""
-    },
-    "Troca de Conta (Roblox)": {
-        "titulo": "🗂️ Normas — Troca de Conta (Roblox)",
-        "texto": """**O que é:**
-Este requerimento permite que o militar registre oficialmente a troca de sua conta Roblox utilizada na instituição.
-
-**Por que abrir tíquete:**
-A troca deve ser registrada formalmente porque:
-- Patentes não são transferíveis automaticamente entre contas;
-- Pode haver sanções, advertências ou relatórios vinculados à conta anterior;
-- A nova conta não pode ser vinculada à instituição sem autorização prévia;
-- É necessário arquivar todas as informações para manter a coerência administrativa.
-
-**Como solicitar:**
-O militar abre o tíquete informando a conta antiga, a nova e o motivo da troca. Após análise e autorização, o registro é realizado."""
-    },
-    "Afastamento Militar": {
-        "titulo": "🗂️ Normas — Afastamento Militar",
-        "texto": """**O que é:**
-O afastamento consiste na licença temporária concedida a militares que necessitam de um período sem atividades por motivos pessoais, acadêmicos, profissionais ou imprevistos.
-
-**Por que abrir tíquete:**
-A solicitação deve ser formalizada porque:
-- A licença precisa de análise e autorização;
-- O afastamento suspende direitos e deveres durante o período;
-- É necessário registrar a duração, justificativa e restrições;
-- Tempo mínimo de 15 dias e tempo máximo de 60 dias;
-- Somente é liberado mais de 61 dias ou superior, em que o STF, ACE ou GOV, aprovem;
-- Garante transparência e controle do militar ativo/inativo.
-
-**Como solicitar:**
-O militar (Graduado ou Superior) deve abrir o tíquete informando motivo e duração. Após aprovação, o afastamento é arquivado e comunicado ao requerente."""
-    },
-    "Requerimento de Influenciador": {
-        "titulo": "🗂️ Normas — Requerimento de Influenciador",
-        "texto": """**O que é:**
-O cargo de Influenciador é destinado a militares que produzem conteúdo em plataformas como YouTube ou Twitch e desejam representar oficialmente a instituição.
-
-**Por que abrir tíquete:**
-A análise via tíquete é obrigatória, pois o cargo exige:
-- Verificação de requisitos (inscritos, tempo de instituição, conduta, ausência de conteúdo ofensivo, afins);
-- Avaliação da regularidade e frequência de conteúdo;
-- Aprovação do ACE ou do Governo Federal;
-- Registro oficial para controle institucional.
-
-**Como solicitar:**
-O militar deve abrir um tíquete apresentando seu canal, frequência de vídeos e comprovações solicitadas. Após aprovação, o arquivamento é realizado e o documento de diretrizes é enviado ao solicitante."""
-    },
-    "Transparência e Disposições Finais": {
-        "titulo": "🗂️ Normas — Transparência e Disposições Finais",
-        "texto": """**TRANSPARÊNCIA DO PROCESSO DE ANÁLISE E DELIBERAÇÃO**
-Todas as solicitações registradas via tíquete no STM-SGEx são submetidas a análise criteriosa realizada por:
-- Secretaria-Geral do Exército;
-- Secretário-Geral;
-- Oficialato;
-- Estado-Maior do Exército (EME);
-- Alto Comando do Exército (ACE);
-- Governo Federal.
-
-Será solicitado somente quando necessário. A aprovação ou indeferimento sempre é comunicada de forma clara e transparente ao solicitante.
-
-**DISPOSIÇÕES FINAIS**
-- Os procedimentos descritos representam os meios formais e legais para solicitações administrativas dentro da instituição.
-- Cada caso será avaliado individualmente, podendo haver exceções conforme a situação apresentada.
-- Para esclarecimentos adicionais, dúvidas ou sugestões, o militar poderá contatar diretamente a Secretaria-Geral ou o responsável pela elaboração deste documento."""
-    }
+    "Introdução": {"titulo": "🗂️ Normas e Procedimentos — Introdução", "texto": "SGEx — tíquetes: https://discord.com/invite/fsc24A6X5a"},
+    "Artigo 37 (Relacionamentos)": {"titulo": "🗂️ Normas — Artigo 37", "texto": "Política de relacionamentos dentro da instituição."},
+    "Mudança de Nome (Roblox)": {"titulo": "🗂️ Normas — Mudança de Nome (Roblox)", "texto": "Solicite via tíquete."},
+    "Troca de Conta (Discord)": {"titulo": "🗂️ Normas — Troca de Conta (Discord)", "texto": "Solicite via tíquete."},
+    "Troca de Conta (Roblox)": {"titulo": "🗂️ Normas — Troca de Conta (Roblox)", "texto": "Solicite via tíquete."},
+    "Afastamento Militar": {"titulo": "🗂️ Normas — Afastamento Militar", "texto": "Mínimo 15 dias, máximo 60 dias."},
+    "Requerimento de Influenciador": {"titulo": "🗂️ Normas — Requerimento de Influenciador", "texto": "YouTube/Twitch — solicite via tíquete."},
+    "Transparência e Disposições Finais": {"titulo": "🗂️ Normas — Transparência e Disposições Finais", "texto": "Análise por SGEx, ACE e Governo Federal."},
 }
 
-
-# ==============================
-# 📋 TAREFAS E EXPLICAÇÕES
-# ==============================
 TAREFAS_DADOS = {
-    "Divisões Administrativas": {
-        "titulo": "📋 Tarefas — Divisões Administrativas",
-        "texto": """**CIE - Centro de Inteligência do Exército**
-O Centro de Inteligência do Exército é a unidade responsável por manter a segurança cibernética do Exército Brasileiro; mantendo a ordem e a disciplina na parte administrativa do Exército.
-
-**BPE - Batalhão de Polícia do Exército**
-O Batalhão de Polícia do Exército é encarregado de vigia instalações, mantém a disciplina entre os militares, faz a segurança de autoridades e de localidades, tem um grande papel de manter a ordem dentro do quartel, e, se preciso, combate como infantaria. Atuando também, na parte administrativa quando solicitado."""
-    },
-    "Divisões Operacionais": {
-        "titulo": "📋 Tarefas — Divisões Operacionais",
-        "texto": """**BFE - Batalhão de Forças Especiais**
-O Batalhão de Forças Especiais é responsável por manter a paz no âmbito do Exército Brasileiro, juntamente com o Batalhão de Ações de Comandos. Sendo indicados para cumprir missões de alto risco.
-
-**BAC - Batalhão de Ações de Comandos**
-O Batalhão de Ações de Comandos é responsável por manter a paz no âmbito do Exército Brasileiro, juntamente com o Batalhão de Forças Especiais. Sendo indicados para cumprir missões de alto risco."""
-    },
-    "Especialização": {
-        "titulo": "📋 Tarefas — Especialização",
-        "texto": """**COpEsp - Comando de Operações Especiais**
-O Comando de Operações Especiais é uma especialização de elite do Exército Brasileiro, especializada em missões de alto risco e operações que exigem habilidades específicas e treinamento avançado. Seu foco principal é atuar em cenários de combate complexos, como resgates, infiltrações, sabotagens e ações em áreas de difícil acesso. O COpEsp é composto pelas duas elites operacionais do exército, sendo elas: o Batalhão de Forças Especiais e o Batalhão de Ações de Comandos, militares altamente treinados e capacitados para operar de forma independente ou em conjunto com outras forças armadas e de segurança."""
-    },
-    "Subdivisões": {
-        "titulo": "📋 Tarefas — Subdivisões",
-        "texto": """**STM - Superior Tribunal Militar**
-O Superior Tribunal Militar é responsável por processar e julgar originariamente os casos que envolvam violações às normas militares, crimes castrenses e questões judiciais relacionadas às Forças Armadas, assegurando o devido processo legal e a ampla defesa aos acusados.
-
-**SGEx - Secretaria Geral do Exército**
-A Secretaria Geral do Exército (SGEx) é um órgão de administração do Exército Brasileiro. Suas responsabilidades incluem assessorar em questões administrativas gerais, garantindo a implementação eficaz das diretrizes estabelecidas pelo Alto Comando. Além disso, a SGEx trabalha na resolução de tíquetes no servidor da nossa instituição e arquiva questões legais, como licenças de afastamento e o artigo 22."""
-    },
-    "Cursos": {
-        "titulo": "📋 Tarefas — Cursos",
-        "texto": """**ESA - Escola de Sargentos das Armas**
-A Escola de Sargentos das Armas é responsável por formar Cabos em Sargentos, preparando-os para iniciar sua nova fase na carreira como Graduado com responsabilidade e ética. O curso combina teoria e prática, abordando não apenas capacidades especializadas, mas também o desenvolvimento de disciplina, valores fundamentais para a carreira militar. O companheirismo é uma parte essencial dessa formação, incentivando a união, confiança e trabalho em equipe. Esses laços fortalecem os futuros Sargentos, que aprendem a superar desafios juntos, promovendo a solidariedade, o comprometimento e a resiliência. Além disso, a ESA valoriza a capacidade de tomar decisões rápidas e assertivas em situações de alta pressão. Ao final do curso, os formandos são profissionais capacitados, preparados para atuar com excelência, liderar suas tropas e servir à corporação com dedicação e competência. Seu lema é: Lealdade, Integridade e Honestidade.
-
-**CFAP - Curso de Formação e Aperfeiçoamento de Praças**
-O Curso de Formação e Aperfeiçoamento de Praças capacita Praças para futuras oportunidades, oferecendo formação equilibrada entre teoria e prática, desenvolvendo habilidades técnicas e interpessoais essenciais para funções militares. Também é um meio alternativo dos Praças conseguirem subir de patente dentro do Exército, sendo de grande ajuda para aqueles que não conseguem entrar em treinamentos de patente.
-
-**ERP - Escola de Reabilitação de Punitividades**
-A Escola de Reabilitação de Punitividades visa reabilitar militares que cometeram transgressões, oferecendo uma oportunidade de reintegração ao Exército. Focada no desenvolvimento ético e profissional, a escola valoriza o arrependimento, o compromisso com os valores institucionais e a transformação dos militares para uma nova perspectiva dentro da corporação.
-
-**CIOU - Centro de Instrução de Operações Urbanas**
-O Centro de Instrução de Operações Urbanas (CIOU) é um curso especializado que visa aprimorar habilidades militares como disciplina, visão estratégica, combate em ambientes diversos, comando de tropas, desenvolvimento tático, ética, coordenação, senso crítico e trabalho em equipe.
-
-**EsPCEx - Escola Preparatória de Cadetes do Exército**
-A Escola Preparatória de Cadetes do Exército tem como missão preparar futuros oficiais. Sua principal função é formar Subtenentes e Cadetes, proporcionando o treinamento necessário para capacitá-los a desempenharem com excelência suas futuras funções no Exército Brasileiro."""
-    },
-    "Funções": {
-        "titulo": "📋 Tarefas — Funções",
-        "texto": """**Investidores**
-A Equipe Investidores é responsável por organizar diversos eventos no Exército Brasileiro, como esconde-esconde, parkour 1v1, torre 2v2 e combate entre militares. Estas atividades têm como objetivo promover a interação, o desenvolvimento físico e o espírito de equipe entre os participantes.
-
-**SCI - Setor de Comunicação Institucional**
-O Setor de Comunicação Institucional é um jornal criado para compartilhar notícias e conteúdos informativos de maneira renovada. Seu objetivo é manter o Exército Brasileiro bem informado, promovendo a união e o crescimento da instituição por meio da disseminação de informações relevantes para toda a comunidade."""
-    },
-    "Instâncias": {
-        "titulo": "📋 Tarefas — Instâncias",
-        "texto": """**EME - Estado-Maior do Exército**
-O Estado-Maior do Exército é um sub-órgão temporário criado para auxiliar na análise e resolução de casos importantes, oferecendo opiniões diversificadas e maior contextualização antes de decisões finais, sempre com autorização do General-de-Exército.
-
-**Informe sobre as Instâncias:**
-**1ª Instância:** Superior Tribunal Militar
-Julga casos de exílio e exílio permanente. Outra alternativa será a Escola de Reabilitação de Punitividades.
-
-**2ª Instância:** Alto Comando do Exército e Estado-Maior do Exército
-Responsável por julgar casos de exílio permanente para indivíduos com, no mínimo, dois meses de alistamento.
-
-**3ª Instância:** Governo Federal, Supremo Tribunal Federal, Developer e Founder
-Julga casos de exílio permanente para indivíduos que tenham pertencido ao Oficialato ou a uma divisão por pelo menos três meses."""
-    }
+    "Divisões Administrativas": {"titulo": "📋 Tarefas — Divisões Administrativas", "texto": "CIE e BPE."},
+    "Divisões Operacionais": {"titulo": "📋 Tarefas — Divisões Operacionais", "texto": "BFE e BAC."},
+    "Especialização": {"titulo": "📋 Tarefas — Especialização", "texto": "COpEsp."},
+    "Subdivisões": {"titulo": "📋 Tarefas — Subdivisões", "texto": "STM e SGEx."},
+    "Cursos": {"titulo": "📋 Tarefas — Cursos", "texto": "ESA, CFAP, ERP, CIOU e EsPCEx."},
+    "Funções": {"titulo": "📋 Tarefas — Funções", "texto": "Investidores e SCI."},
+    "Instâncias": {"titulo": "📋 Tarefas — Instâncias", "texto": "1ª STM, 2ª ACE/EME, 3ª GOV/STF."},
 }
 
-
-# ==============================
-# 🚫 VEDAÇÃO
-# ==============================
 VEDACAO_DADOS = {
-    "Introdução e Créditos": {
-        "titulo": "🚫 Vedação — Introdução e Créditos",
-        "texto": """**VEDAÇÃO DE ACESSO E CRITÉRIOS DE BANIMENTO**
-O presente documento tem por finalidade estabelecer, de forma clara e padronizada, as normas referentes à vedação de acesso, banimentos, exílios permanentes e critérios disciplinares aplicáveis no âmbito do Exército Brasileiro, tanto em suas instalações virtuais quanto em seus servidores oficiais. Seu objetivo central é garantir a integridade institucional, preservar a ordem e assegurar um ambiente seguro, disciplinado e respeitoso.
-
-**Créditos:**
-Documento feito por: Governo Federal, Presidente Ivan4015, Secretária Geral do Exército, Inspetor AT_kaiquegames.
-Aprovado pelo Governo Federal em 01/12/2025."""
-    },
-    "Capítulo I — Disposições Gerais": {
-        "titulo": "🚫 Vedação — Capítulo I (Disposições Gerais)",
-        "texto": """**1. Vedação de Acesso**
-1.1. Todo Exilado Permanente está proibido de ingressar em qualquer Servidor do Discord ou dependências do Exército Brasileiro das quais tenha sido banido.
-1.2. Tentativas de acesso acarretarão medidas de segurança e procedimentos legais.
-
-**2. Exceções Divisórias**
-2.1. STM, SGEX, ACE e Governo Federal podem analisar exceções individualmente.
-2.2. Avaliam grau de exílio e justificativa para retorno (reformas comportamentais, arrependimento).
-
-**3. Procedimento de Revisão**
-3.1. Todo Exilado Permanente pode solicitar revisão.
-3.3. As decisões de STM, SGEx e ACE são definitivas, revistas apenas por instâncias superiores.
-
-**4. Casos que Geram Banimento Imediato**
-Corrupção, Vazamento de dados, Enviar servidores externos, Assédio, homofobia, racismo, Injúria, calúnia, difamação, Links maliciosos, Terrorismo, Perseguição.
-
-**5. Casos que Geram Exclusivamente Exílio Permanente**
-Accept All (prejuízo à instituição), Desrespeito extremo, Contas alternativas, Teor adulto, Pedir respostas de formulário.
-
-**6. Parágrafos Complementares**
-▪️ O infrator possui 48 horas para apresentar defesa antes do banimento do Discord, salvo casos gravíssimos (racismo, homofobia, etc.)."""
-    },
-    "Capítulo II — Critérios Disciplinares": {
-        "titulo": "🚫 Vedação — Capítulo II (Critérios Disciplinares)",
-        "texto": """**1. Critérios Gerais**
-Estabelece parâmetros de penalidade aplicáveis a civis e militares, garantindo proporcionalidade e previsibilidade.
-
-**2. Tipificação das Infrações**
-Descreve infrações passíveis de banimento temporário ou permanente, incluindo: Atrapalhar atividades, abuso de rádio/comandos/moto, terrorismo, conotação sexual, perturbação de alta importância, abuso de acessórios, contas alternativas, grupos terroristas, assédio, relatórios de exílio, aplicativos externos, ideologias extremistas, preconceito e perseguição.
-
-**3. Progressão das Penalidades**
-▪️ Advertência
-▪️ Banimento temporário
-▪️ Exílio permanente
-▪️ Banimento permanente"""
-    },
-    "Capítulo III — Procedimentos": {
-        "titulo": "🚫 Vedação — Capítulo III (Procedimentos)",
-        "texto": """**1. Abertura e Análise de Ocorrências**
-Infrações devem ser registradas por Administradores, Moderadores ou Oficiais via ocorrência interna de forma objetiva e imparcial.
-
-**2. Registro de Evidências**
-Exige coletas de prints, vídeos, IDs, descrição objetiva e identificação sem cortes do infrator.
-
-**3. Comunicação Interna**
-▪️ Leves e moderadas → SGEx ou Oficialato.
-▪️ Graves → SGEx ou Oficialato.
-▪️ Gravíssimas / Exílio Permanente → SGEx, Oficialato, ACE ou GOV."""
-    },
-    "Capítulo IV — Direitos e Sanções": {
-        "titulo": "🚫 Vedação — Capítulo IV (Direitos e Revisão)",
-        "texto": """**1. Classificação Geral**
-Leves (baixo impacto), Graves (afetam andamento/ordem) e Gravíssimas (atentam contra segurança e honra).
-
-**2. Agravantes & 3. Atenuantes**
-Fatores como reincidência, dolo e afronta elevam a pena, enquanto histórico exemplar ou ausência de antecedentes podem atenuá-la (exceto em condutas gravíssimas como racismo e terrorismo).
-
-**4. Tempo de Banimento & 5. Não Graduáveis**
-Racismo, xenofobia, homofobia, assédio explícito, terrorismo, exploits e vazamento de documentos geram **banimento permanente automático sem gradação**.
-
-**7. Uniformidade e Impessoalidade**
-Proibido privilegiar ou punir de maneira desigual por afinidade ou rixa pessoal."""
-    }
+    "Introdução e Créditos": {"titulo": "🚫 Vedação — Introdução e Créditos", "texto": "Vedação de Acesso e Critérios de Banimento."},
+    "Capítulo I — Disposições Gerais": {"titulo": "🚫 Vedação — Capítulo I", "texto": "Vedação, exceções e procedimentos de revisão."},
+    "Capítulo II — Critérios Disciplinares": {"titulo": "🚫 Vedação — Capítulo II", "texto": "Tipificação e progressão das penalidades."},
+    "Capítulo III — Procedimentos": {"titulo": "🚫 Vedação — Capítulo III", "texto": "Abertura de ocorrências e evidências."},
+    "Capítulo IV — Direitos e Sanções": {"titulo": "🚫 Vedação — Capítulo IV", "texto": "Classificação, agravantes e uniformidade."},
 }
-
-
-# ==============================
-# 📚 TEXTOS INFORMATIVOS
-# ==============================
-TEXTO_PROCESSOS = """**➣ 1.1 - Processos Seletivos do Exército Brasileiro & Suas Designações**
--# Designações - Processos Seletivos:
-> ⤷  **Cursos:** EsPCEx, ESA, ERP, CIOU e CFAP.
-> ⤷  **Subdivisões:** STM e SGEx.
-> ⤷  **Divisões:** BPE, BFE e BAC.
-> ⤷  **Unidade:** CIE (contabiliza como divisão também).
-> ⤷  **Especialização:** COpEsp.
-> ⤷  **Setores:** Investidores e SCI.
-
--# Legislação vigente: cada militar poderá participar de apenas dois cursos e prestar no máximo quatro funções dentro da instituição: (divisão, subdivisão, curso e oficialato)"""
-
-TEXTO_ADMINISTRADOR = """**Segue o link do que os administrador/moderadores fazem no EB Do Apex**
-**[CLIQUE AQUI!](https://docs.google.com/document/d/1Od0rpORegpcvtwATTwaSYbvERpjib5pA4V_xyaDV5EE/edit?usp=sharing)**"""
-
-TEXTO_VEDACAO = """> **➣ Segue o link da - Vedação de Acessos / Exilados Permanentes - IN GAME.**
->
-> **[CLIQUE AQUI!](https://docs.google.com/document/d/13bpYEqPcT4EMISNtPQI4uodiA1frsBJ9u1r0TdXQNNY/edit?usp=sharing)**"""
 
 
 def embed_info(titulo: str, descricao: str, cor: discord.Color = COR_SANGUE):
@@ -1623,17 +726,13 @@ class CustomDropdown(discord.ui.Select):
 
     async def callback(self, interaction: discord.Interaction):
         if not interaction.guild:
-            await interaction.response.send_message(
-                "❌ Este dropdown só funciona em servidores.", ephemeral=True
-            )
+            await interaction.response.send_message("❌ Este dropdown só funciona em servidores.", ephemeral=True)
             return
 
         dados = carregar_dropdowns()
         config = dados.get(self.custom_id)
         if not config:
-            await interaction.response.send_message(
-                "❌ Este dropdown não está mais configurado.", ephemeral=True
-            )
+            await interaction.response.send_message("❌ Este dropdown não está mais configurado.", ephemeral=True)
             return
 
         escolha = self.values[0]
@@ -1705,6 +804,133 @@ bot = commands.Bot(command_prefix='!', intents=intents)
 
 
 # ==============================
+# VIEWS DOS MENUS
+# ==============================
+def make_select_view(custom_id, dados_dict, placeholder, emoji, timeout=None):
+    class DynamicSelect(discord.ui.Select):
+        def __init__(self):
+            options = [
+                discord.SelectOption(label=nome, emoji=emoji, description="Ver conteúdo")
+                for nome in dados_dict.keys()
+            ]
+            super().__init__(
+                placeholder=placeholder,
+                min_values=1,
+                max_values=1,
+                options=options,
+                custom_id=custom_id,
+            )
+
+        async def callback(self, interaction: discord.Interaction):
+            parte = self.values[0]
+            info = dados_dict[parte]
+            embed = discord.Embed(
+                title=info["titulo"],
+                description=info["texto"],
+                color=COR_SANGUE,
+                timestamp=datetime.datetime.now(datetime.timezone.utc),
+            )
+            embed.set_footer(text=FOOTER)
+            await interaction.response.send_message(embed=embed, ephemeral=True)
+
+    class DynamicView(discord.ui.View):
+        def __init__(self):
+            super().__init__(timeout=timeout)
+            self.add_item(DynamicSelect())
+
+    return DynamicView
+
+
+PercursoSelect_cls = None
+
+class PercursoSelect(discord.ui.Select):
+    def __init__(self):
+        options = [
+            discord.SelectOption(label=nome, emoji="🏁", description="Ver cargos e tempos")
+            for nome in PERCURSOS.keys()
+        ]
+        super().__init__(
+            placeholder="Escolha um percurso...",
+            min_values=1,
+            max_values=1,
+            options=options,
+            custom_id="menu_percurso",
+        )
+
+    async def callback(self, interaction: discord.Interaction):
+        percurso_escolhido = self.values[0]
+        cargos = PERCURSOS[percurso_escolhido]
+        embed = discord.Embed(
+            title=f"🏁 {percurso_escolhido}",
+            color=COR_SANGUE,
+            timestamp=datetime.datetime.now(datetime.timezone.utc),
+        )
+        for cargo, info in cargos.items():
+            embed.add_field(
+                name=f"▪️ {cargo}",
+                value=f"⏱️ **Tempo:** {info['tempo']}\n🎯 **Nota mínima:** {info['nota']}",
+                inline=False,
+            )
+        embed.set_footer(text=FOOTER)
+        await interaction.response.send_message(embed=embed, ephemeral=True)
+
+
+class PercursoView(discord.ui.View):
+    def __init__(self):
+        super().__init__(timeout=None)
+        self.add_item(PercursoSelect())
+
+
+RegulamentacaoView = make_select_view("menu_regulamentacao", REGULAMENTACAO_DADOS, "Escolha uma categoria...", "⚖️")
+OrdemUnidaView = make_select_view("menu_ordem_unida", ORDEM_UNIDA, "Escolha uma parte do manual...", "🪖")
+RequisitosView_base = make_select_view("menu_requisitos_base", {}, "Escolha um órgão...", "📌")
+
+class RequisitosSelect(discord.ui.Select):
+    def __init__(self):
+        options = [
+            discord.SelectOption(label=nome, emoji="📌", description="Ver patente e requisitos")
+            for nome in REQUISITOS.keys()
+        ]
+        super().__init__(
+            placeholder="Escolha um órgão...",
+            min_values=1,
+            max_values=1,
+            options=options,
+            custom_id="menu_requisitos",
+        )
+
+    async def callback(self, interaction: discord.Interaction):
+        orgao = self.values[0]
+        info = REQUISITOS[orgao]
+        embed = discord.Embed(
+            title=f"📌 Requisitos — {orgao}",
+            color=COR_SANGUE,
+            timestamp=datetime.datetime.now(datetime.timezone.utc),
+        )
+        embed.add_field(name="🎖️ Patente necessária", value=info["patente"], inline=False)
+        embed.add_field(name="✅ Requisitos", value=formatar_lista_req(info["requisitos"]), inline=False)
+        for titulo, itens in info.get("extras", {}).items():
+            embed.add_field(name=titulo, value=formatar_lista_req(itens), inline=False)
+        embed.set_footer(text=FOOTER)
+        await interaction.response.send_message(embed=embed, ephemeral=True)
+
+
+class RequisitosView(discord.ui.View):
+    def __init__(self):
+        super().__init__(timeout=None)
+        self.add_item(RequisitosSelect())
+
+
+ManualCaboView = make_select_view("menu_manual_cabo", MANUAL_CABO_DADOS, "Escolha uma parte do Manual do Cabo...", "📘")
+ManualRecrutaView = make_select_view("menu_manual_recruta", MANUAL_RECRUTA_DADOS, "Escolha uma parte do Manual do Recruta...", "📘")
+HistoricoPresidencialView = make_select_view("menu_historico_presidencial", HISTORICO_PRESIDENCIAL_DADOS, "Escolha uma opção...", "🗳️")
+PronomesView = make_select_view("menu_pronomes", PRONOMES_DADOS, "Escolha uma categoria de pronomes...", "🏷️")
+NormasView = make_select_view("menu_normas", NORMAS_DADOS, "Escolha uma categoria de normas...", "🗂️")
+TarefasView = make_select_view("menu_tarefas", TAREFAS_DADOS, "Escolha uma categoria de tarefas...", "📋")
+VedacaoView = make_select_view("menu_vedacao", VEDACAO_DADOS, "Escolha uma parte da Vedação...", "🚫")
+
+
+# ==============================
 # SETUP HOOK
 # ==============================
 @bot.event
@@ -1749,14 +975,10 @@ async def on_ready():
 @bot.event
 async def on_message(message: discord.Message):
     await bot.process_commands(message)
-
     await JJSistema.processar_relatorio(message)
     await JJSistema.monitorar_resposta(message)
 
 
-# ==============================
-# 🎉 ENTRADA / SAÍDA
-# ==============================
 @bot.event
 async def on_member_join(member: discord.Member):
     dados = carregar_entrada_saida()
@@ -1767,9 +989,7 @@ async def on_member_join(member: discord.Member):
         return
     canal = member.guild.get_channel(canal_id)
     if not canal:
-        print(f"⚠️ Canal de entrada {canal_id} não encontrado em {guild_id}")
         return
-
     embed = discord.Embed(
         title="🎉 Bem-vindo(a)!",
         description=f"Que bom te ver {member.mention}",
@@ -1780,8 +1000,8 @@ async def on_member_join(member: discord.Member):
     embed.set_footer(text=FOOTER)
     try:
         await canal.send(embed=embed)
-    except Exception as e:
-        print(f"❌ Erro ao enviar boas-vindas: {e}")
+    except Exception:
+        pass
 
 
 @bot.event
@@ -1794,9 +1014,7 @@ async def on_member_remove(member: discord.Member):
         return
     canal = member.guild.get_channel(canal_id)
     if not canal:
-        print(f"⚠️ Canal de saída {canal_id} não encontrado em {guild_id}")
         return
-
     embed = discord.Embed(
         title="😡 Até nunca mais!",
         description=f"Vai mas não volta {member.mention} 😡",
@@ -1807,8 +1025,8 @@ async def on_member_remove(member: discord.Member):
     embed.set_footer(text=FOOTER)
     try:
         await canal.send(embed=embed)
-    except Exception as e:
-        print(f"❌ Erro ao enviar despedida: {e}")
+    except Exception:
+        pass
 
 
 # ==============================
@@ -1828,53 +1046,11 @@ def is_staff():
 # ==============================
 # 🏃 /percurso
 # ==============================
-class PercursoSelect(discord.ui.Select):
-    def __init__(self):
-        options = [
-            discord.SelectOption(label=nome, emoji="🏁", description="Ver cargos e tempos")
-            for nome in PERCURSOS.keys()
-        ]
-        super().__init__(
-            placeholder="Escolha um percurso...",
-            min_values=1,
-            max_values=1,
-            options=options,
-            custom_id="menu_percurso",
-        )
-
-    async def callback(self, interaction: discord.Interaction):
-        percurso_escolhido = self.values[0]
-        cargos = PERCURSOS[percurso_escolhido]
-        embed = discord.Embed(
-            title=f"🏁 {percurso_escolhido}",
-            color=COR_SANGUE,
-            timestamp=datetime.datetime.now(datetime.timezone.utc),
-        )
-        for cargo, info in cargos.items():
-            embed.add_field(
-                name=f"▪️ {cargo}",
-                value=f"⏱️ **Tempo:** {info['tempo']}\n🎯 **Nota mínima:** {info['nota']}",
-                inline=False,
-            )
-        embed.set_footer(text=FOOTER)
-        await interaction.response.send_message(embed=embed, ephemeral=True)
-
-
-class PercursoView(discord.ui.View):
-    def __init__(self):
-        super().__init__(timeout=None)
-        self.add_item(PercursoSelect())
-
-
 @bot.tree.command(name="percurso", description="Consulta tempos e notas mínimas dos percursos")
 async def percurso(interaction: discord.Interaction):
     embed = discord.Embed(
         title="📋 Tabela de Percursos",
-        description=(
-            "Escolha um percurso no menu abaixo para ver os tempos e notas mínimas.\n\n"
-            "**Percursos disponíveis:**\n"
-            + "\n".join(f"🏁 {nome}" for nome in PERCURSOS.keys())
-        ),
+        description="Escolha um percurso no menu abaixo.\n\n" + "\n".join(f"🏁 {nome}" for nome in PERCURSOS.keys()),
         color=COR_SANGUE,
         timestamp=datetime.datetime.now(datetime.timezone.utc),
     )
@@ -1885,48 +1061,11 @@ async def percurso(interaction: discord.Interaction):
 # ==============================
 # ⚖️ /regulamentacao
 # ==============================
-class RegulamentacaoSelect(discord.ui.Select):
-    def __init__(self):
-        options = [
-            discord.SelectOption(label=nome, emoji="⚖️", description="Ver regulamentação e requisitos")
-            for nome in REGULAMENTACAO_DADOS.keys()
-        ]
-        super().__init__(
-            placeholder="Escolha uma categoria...",
-            min_values=1,
-            max_values=1,
-            options=options,
-            custom_id="menu_regulamentacao",
-        )
-
-    async def callback(self, interaction: discord.Interaction):
-        escolha = self.values[0]
-        info = REGULAMENTACAO_DADOS[escolha]
-        embed = discord.Embed(
-            title=info["titulo"],
-            description=info["texto"],
-            color=COR_SANGUE,
-            timestamp=datetime.datetime.now(datetime.timezone.utc),
-        )
-        embed.set_footer(text=FOOTER)
-        await interaction.response.send_message(embed=embed, ephemeral=True)
-
-
-class RegulamentacaoView(discord.ui.View):
-    def __init__(self):
-        super().__init__(timeout=None)
-        self.add_item(RegulamentacaoSelect())
-
-
 @bot.tree.command(name="regulamentacao", description="Consulta as regras de elegibilidade para Presidente e Vice")
 async def regulamentacao(interaction: discord.Interaction):
     embed = discord.Embed(
         title="⚖️ Regulamentação de Elegibilidade",
-        description=(
-            "Escolha uma categoria no menu abaixo para ver os critérios e requisitos:\n\n"
-            "**Opções disponíveis:**\n"
-            + "\n".join(f"⚖️ {nome}" for nome in REGULAMENTACAO_DADOS.keys())
-        ),
+        description="Escolha uma categoria no menu abaixo.",
         color=COR_SANGUE,
         timestamp=datetime.datetime.now(datetime.timezone.utc),
     )
@@ -1937,48 +1076,11 @@ async def regulamentacao(interaction: discord.Interaction):
 # ==============================
 # 📋 /tarefas
 # ==============================
-class TarefasSelect(discord.ui.Select):
-    def __init__(self):
-        options = [
-            discord.SelectOption(label=nome, emoji="📋", description="Ler esta parte das tarefas")
-            for nome in TAREFAS_DADOS.keys()
-        ]
-        super().__init__(
-            placeholder="Escolha uma categoria de tarefas...",
-            min_values=1,
-            max_values=1,
-            options=options,
-            custom_id="menu_tarefas",
-        )
-
-    async def callback(self, interaction: discord.Interaction):
-        parte = self.values[0]
-        info = TAREFAS_DADOS[parte]
-        embed = discord.Embed(
-            title=info["titulo"],
-            description=info["texto"],
-            color=COR_SANGUE,
-            timestamp=datetime.datetime.now(datetime.timezone.utc),
-        )
-        embed.set_footer(text=FOOTER)
-        await interaction.response.send_message(embed=embed, ephemeral=True)
-
-
-class TarefasView(discord.ui.View):
-    def __init__(self):
-        super().__init__(timeout=None)
-        self.add_item(TarefasSelect())
-
-
 @bot.tree.command(name="tarefas", description="Consulta as Tarefas, Funções e Explicações")
 async def tarefas(interaction: discord.Interaction):
     embed = discord.Embed(
         title="📋 Tarefas, Funções e Explicações",
-        description=(
-            "Escolha uma categoria no menu abaixo para ler o conteúdo completo.\n\n"
-            "**Categorias disponíveis:**\n"
-            + "\n".join(f"📋 {nome}" for nome in TAREFAS_DADOS.keys())
-        ),
+        description="Escolha uma categoria no menu abaixo.",
         color=COR_SANGUE,
         timestamp=datetime.datetime.now(datetime.timezone.utc),
     )
@@ -1993,9 +1095,7 @@ async def tarefas(interaction: discord.Interaction):
 async def cfap(interaction: discord.Interaction):
     embed = embed_info(
         "🎓 Aulas do CFAP",
-        "Acesse o conteúdo da aula do CFAP abaixo:\n\n"
-        "▪️ **CFAP Aula 1:**\n"
-        "🔗 **[CLIQUE AQUI PARA ACESSAR](https://view.genially.com/6871cc992634eb8684507438/presentation-cfap-1degreeaula)**",
+        "▪️ **CFAP Aula 1:**\n🔗 **[CLIQUE AQUI PARA ACESSAR](https://view.genially.com/6871cc992634eb8684507438/presentation-cfap-1degreeaula)**",
     )
     await interaction.response.send_message(embed=embed)
 
@@ -2003,39 +1103,6 @@ async def cfap(interaction: discord.Interaction):
 # ==============================
 # 🪖 /ordem unida
 # ==============================
-class OrdemUnidaSelect(discord.ui.Select):
-    def __init__(self):
-        options = [
-            discord.SelectOption(label=nome, emoji="🪖", description="Ler esta parte do manual")
-            for nome in ORDEM_UNIDA.keys()
-        ]
-        super().__init__(
-            placeholder="Escolha uma parte do manual...",
-            min_values=1,
-            max_values=1,
-            options=options,
-            custom_id="menu_ordem_unida",
-        )
-
-    async def callback(self, interaction: discord.Interaction):
-        parte = self.values[0]
-        info = ORDEM_UNIDA[parte]
-        embed = discord.Embed(
-            title=f"🪖 {parte}",
-            description=info["texto"],
-            color=COR_SANGUE,
-            timestamp=datetime.datetime.now(datetime.timezone.utc),
-        )
-        embed.set_footer(text=FOOTER)
-        await interaction.response.send_message(embed=embed, ephemeral=True)
-
-
-class OrdemUnidaView(discord.ui.View):
-    def __init__(self):
-        super().__init__(timeout=None)
-        self.add_item(OrdemUnidaSelect())
-
-
 ordem = app_commands.Group(name="ordem", description="Consultas da Ordem Rubra")
 
 
@@ -2043,11 +1110,7 @@ ordem = app_commands.Group(name="ordem", description="Consultas da Ordem Rubra")
 async def ordem_unida(interaction: discord.Interaction):
     embed = discord.Embed(
         title="🪖 Manual de Ordem Unida",
-        description=(
-            "Escolha uma parte no menu abaixo para ler o conteúdo completo.\n\n"
-            "**Partes disponíveis:**\n"
-            + "\n".join(f"🪖 {nome}" for nome in ORDEM_UNIDA.keys())
-        ),
+        description="Escolha uma parte no menu abaixo.",
         color=COR_SANGUE,
         timestamp=datetime.datetime.now(datetime.timezone.utc),
     )
@@ -2089,7 +1152,7 @@ async def nota(interaction: discord.Interaction, cargo: app_commands.Choice[str]
 async def cp(interaction: discord.Interaction):
     embed = discord.Embed(
         title="📅 Capacitação de Patente",
-        description="Abaixo estará listada a capacitação de cada patente, sendo elas:",
+        description="Capacitação de cada patente:",
         color=COR_SANGUE,
         timestamp=datetime.datetime.now(datetime.timezone.utc),
     )
@@ -2109,34 +1172,14 @@ async def cp(interaction: discord.Interaction):
 @bot.tree.command(name="hierarquia", description="Mostra a hierarquia completa do Exército")
 async def hierarquia(interaction: discord.Interaction):
     texto = montar_texto_hierarquia()
-    blocos = []
-    buffer = ""
-    for linha in texto.split("\n"):
-        if len(buffer) + len(linha) + 1 > 3800:
-            blocos.append(buffer)
-            buffer = linha
-        else:
-            buffer += ("\n" if buffer else "") + linha
-    if buffer:
-        blocos.append(buffer)
-
     embed = discord.Embed(
         title="🪖 Hierarquia do Exército",
+        description=texto[:4000],
         color=COR_SANGUE,
         timestamp=datetime.datetime.now(datetime.timezone.utc),
     )
-    embed.add_field(name="Categorias", value=blocos[0] if blocos else "—", inline=False)
     embed.set_footer(text=FOOTER)
-
-    if len(blocos) > 1:
-        await interaction.response.send_message(embed=embed)
-        for bloco in blocos[1:]:
-            extra = discord.Embed(color=COR_SANGUE)
-            extra.add_field(name="Continuação", value=bloco, inline=False)
-            extra.set_footer(text=FOOTER)
-            await interaction.followup.send(embed=extra)
-    else:
-        await interaction.response.send_message(embed=embed)
+    await interaction.response.send_message(embed=embed)
 
 
 # ==============================
@@ -2145,48 +1188,11 @@ async def hierarquia(interaction: discord.Interaction):
 historico = app_commands.Group(name="historico", description="Consultas do histórico do Exército")
 
 
-class HistoricoPresidencialSelect(discord.ui.Select):
-    def __init__(self):
-        options = [
-            discord.SelectOption(label=nome, emoji="🗳️", description="Ler esta parte do histórico")
-            for nome in HISTORICO_PRESIDENCIAL_DADOS.keys()
-        ]
-        super().__init__(
-            placeholder="Escolha uma opção...",
-            min_values=1,
-            max_values=1,
-            options=options,
-            custom_id="menu_historico_presidencial",
-        )
-
-    async def callback(self, interaction: discord.Interaction):
-        parte = self.values[0]
-        info = HISTORICO_PRESIDENCIAL_DADOS[parte]
-        embed = discord.Embed(
-            title=info["titulo"],
-            description=info["texto"],
-            color=COR_SANGUE,
-            timestamp=datetime.datetime.now(datetime.timezone.utc),
-        )
-        embed.set_footer(text=FOOTER)
-        await interaction.response.send_message(embed=embed, ephemeral=True)
-
-
-class HistoricoPresidencialView(discord.ui.View):
-    def __init__(self):
-        super().__init__(timeout=None)
-        self.add_item(HistoricoPresidencialSelect())
-
-
 @historico.command(name="presidencial", description="Histórico de Presidentes e Vice-Presidentes eleitos")
 async def historico_presidencial(interaction: discord.Interaction):
     embed = discord.Embed(
         title="🗳️ Histórico Presidencial",
-        description=(
-            "Escolha uma opção no menu abaixo para ler o conteúdo completo.\n\n"
-            "**Opções disponíveis:**\n"
-            + "\n".join(f"🗳️ {nome}" for nome in HISTORICO_PRESIDENCIAL_DADOS.keys())
-        ),
+        description="Escolha uma opção no menu abaixo.",
         color=COR_SANGUE,
         timestamp=datetime.datetime.now(datetime.timezone.utc),
     )
@@ -2200,19 +1206,17 @@ bot.tree.add_command(historico)
 # ==============================
 # 📑 /processos
 # ==============================
-@bot.tree.command(name="processos", description="Processos seletivos do Exército Brasileiro e suas designações")
+@bot.tree.command(name="processos", description="Processos seletivos do Exército Brasileiro")
 async def processos(interaction: discord.Interaction):
     embed = embed_info(
         "📑 Processos Seletivos & Designações",
-        "**➣ 1.1 - Processos Seletivos do Exército Brasileiro & Suas Designações**\n\n"
-        "**Designações - Processos Seletivos:**\n"
         "> ⤷ **Cursos:** EsPCEx, ESA, ERP, CIOU e CFAP.\n"
         "> ⤷ **Subdivisões:** STM e SGEx.\n"
         "> ⤷ **Divisões:** BPE, BFE e BAC.\n"
-        "> ⤷ **Unidade:** CIE (contabiliza como divisão também).\n"
+        "> ⤷ **Unidade:** CIE.\n"
         "> ⤷ **Especialização:** COpEsp.\n"
         "> ⤷ **Setores:** Investidores e SCI.\n\n"
-        "**Legislação vigente:** cada militar poderá participar de apenas dois cursos e prestar no máximo quatro funções dentro da instituição (divisão, subdivisão, curso e oficialato).",
+        "Cada militar pode participar de no máximo **dois cursos** e **quatro funções**.",
     )
     await interaction.response.send_message(embed=embed)
 
@@ -2220,48 +1224,11 @@ async def processos(interaction: discord.Interaction):
 # ==============================
 # 🏷️ /pronomes
 # ==============================
-class PronomesSelect(discord.ui.Select):
-    def __init__(self):
-        options = [
-            discord.SelectOption(label=nome, emoji="🏷️", description="Ler esta parte dos pronomes")
-            for nome in PRONOMES_DADOS.keys()
-        ]
-        super().__init__(
-            placeholder="Escolha uma categoria de pronomes...",
-            min_values=1,
-            max_values=1,
-            options=options,
-            custom_id="menu_pronomes",
-        )
-
-    async def callback(self, interaction: discord.Interaction):
-        parte = self.values[0]
-        info = PRONOMES_DADOS[parte]
-        embed = discord.Embed(
-            title=info["titulo"],
-            description=info["texto"],
-            color=COR_SANGUE,
-            timestamp=datetime.datetime.now(datetime.timezone.utc),
-        )
-        embed.set_footer(text=FOOTER)
-        await interaction.response.send_message(embed=embed, ephemeral=True)
-
-
-class PronomesView(discord.ui.View):
-    def __init__(self):
-        super().__init__(timeout=None)
-        self.add_item(PronomesSelect())
-
-
 @bot.tree.command(name="pronomes", description="Consulta os pronomes vigentes do Exército por categoria")
 async def pronomes(interaction: discord.Interaction):
     embed = discord.Embed(
         title="🏷️ Pronomes Vigentes — EB do Apex",
-        description=(
-            "Escolha uma categoria no menu abaixo para ler o conteúdo completo.\n\n"
-            "**Categorias disponíveis:**\n"
-            + "\n".join(f"🏷️ {nome}" for nome in PRONOMES_DADOS.keys())
-        ),
+        description="Escolha uma categoria no menu abaixo.",
         color=COR_SANGUE,
         timestamp=datetime.datetime.now(datetime.timezone.utc),
     )
@@ -2272,48 +1239,11 @@ async def pronomes(interaction: discord.Interaction):
 # ==============================
 # 🗂️ /normas
 # ==============================
-class NormasSelect(discord.ui.Select):
-    def __init__(self):
-        options = [
-            discord.SelectOption(label=nome, emoji="🗂️", description="Ler esta parte das normas")
-            for nome in NORMAS_DADOS.keys()
-        ]
-        super().__init__(
-            placeholder="Escolha uma categoria de normas...",
-            min_values=1,
-            max_values=1,
-            options=options,
-            custom_id="menu_normas",
-        )
-
-    async def callback(self, interaction: discord.Interaction):
-        parte = self.values[0]
-        info = NORMAS_DADOS[parte]
-        embed = discord.Embed(
-            title=info["titulo"],
-            description=info["texto"],
-            color=COR_SANGUE,
-            timestamp=datetime.datetime.now(datetime.timezone.utc),
-        )
-        embed.set_footer(text=FOOTER)
-        await interaction.response.send_message(embed=embed, ephemeral=True)
-
-
-class NormasView(discord.ui.View):
-    def __init__(self):
-        super().__init__(timeout=None)
-        self.add_item(NormasSelect())
-
-
 @bot.tree.command(name="normas", description="Consulta as Normas e Procedimentos de Arquivamentos Administrativos")
 async def normas(interaction: discord.Interaction):
     embed = discord.Embed(
         title="🗂️ Normas e Procedimentos",
-        description=(
-            "Escolha uma categoria no menu abaixo para ler o conteúdo completo.\n\n"
-            "**Categorias disponíveis:**\n"
-            + "\n".join(f"🗂️ {nome}" for nome in NORMAS_DADOS.keys())
-        ),
+        description="Escolha uma categoria no menu abaixo.",
         color=COR_SANGUE,
         timestamp=datetime.datetime.now(datetime.timezone.utc),
     )
@@ -2328,7 +1258,6 @@ async def normas(interaction: discord.Interaction):
 async def administrador(interaction: discord.Interaction):
     embed = embed_info(
         "🛠️ Administradores / Moderadores",
-        "Segue o link do que os **administradores/moderadores** fazem no EB do Apex:\n\n"
         "🔗 **[CLIQUE AQUI!](https://docs.google.com/document/d/1Od0rpORegpcvtwATTwaSYbvERpjib5pA4V_xyaDV5EE/edit?usp=sharing)**",
     )
     await interaction.response.send_message(embed=embed)
@@ -2337,48 +1266,11 @@ async def administrador(interaction: discord.Interaction):
 # ==============================
 # 🚫 /vedacao
 # ==============================
-class VedacaoSelect(discord.ui.Select):
-    def __init__(self):
-        options = [
-            discord.SelectOption(label=nome, emoji="🚫", description="Ler esta parte do manual de vedação")
-            for nome in VEDACAO_DADOS.keys()
-        ]
-        super().__init__(
-            placeholder="Escolha uma parte da Vedação de Acessos...",
-            min_values=1,
-            max_values=1,
-            options=options,
-            custom_id="menu_vedacao",
-        )
-
-    async def callback(self, interaction: discord.Interaction):
-        parte = self.values[0]
-        info = VEDACAO_DADOS[parte]
-        embed = discord.Embed(
-            title=info["titulo"],
-            description=info["texto"],
-            color=COR_SANGUE,
-            timestamp=datetime.datetime.now(datetime.timezone.utc),
-        )
-        embed.set_footer(text=FOOTER)
-        await interaction.response.send_message(embed=embed, ephemeral=True)
-
-
-class VedacaoView(discord.ui.View):
-    def __init__(self):
-        super().__init__(timeout=None)
-        self.add_item(VedacaoSelect())
-
-
 @bot.tree.command(name="vedacao", description="Consulta o manual de Vedação de Acessos e Exilados Permanentes")
 async def vedacao(interaction: discord.Interaction):
     embed = discord.Embed(
         title="🚫 Vedação de Acessos e Critérios de Banimento",
-        description=(
-            "Escolha uma parte no menu abaixo para ler o conteúdo completo.\n\n"
-            "**Partes disponíveis:**\n"
-            + "\n".join(f"🚫 {nome}" for nome in VEDACAO_DADOS.keys())
-        ),
+        description="Escolha uma parte no menu abaixo.",
         color=COR_SANGUE,
         timestamp=datetime.datetime.now(datetime.timezone.utc),
     )
@@ -2387,53 +1279,16 @@ async def vedacao(interaction: discord.Interaction):
 
 
 # ==============================
-# 📘 /manual recruta e cabo
+# 📘 /manual
 # ==============================
 manual = app_commands.Group(name="manual", description="Manuais do Exército Brasileiro")
-
-
-class ManualRecrutaSelect(discord.ui.Select):
-    def __init__(self):
-        options = [
-            discord.SelectOption(label=nome, emoji="📘", description="Ler esta parte do manual")
-            for nome in MANUAL_RECRUTA_DADOS.keys()
-        ]
-        super().__init__(
-            placeholder="Escolha uma parte do Manual do Recruta...",
-            min_values=1,
-            max_values=1,
-            options=options,
-            custom_id="menu_manual_recruta",
-        )
-
-    async def callback(self, interaction: discord.Interaction):
-        parte = self.values[0]
-        info = MANUAL_RECRUTA_DADOS[parte]
-        embed = discord.Embed(
-            title=info["titulo"],
-            description=info["texto"],
-            color=COR_SANGUE,
-            timestamp=datetime.datetime.now(datetime.timezone.utc),
-        )
-        embed.set_footer(text=FOOTER)
-        await interaction.response.send_message(embed=embed, ephemeral=True)
-
-
-class ManualRecrutaView(discord.ui.View):
-    def __init__(self):
-        super().__init__(timeout=None)
-        self.add_item(ManualRecrutaSelect())
 
 
 @manual.command(name="recruta", description="Consulta o Manual do Recruta por partes")
 async def manual_recruta(interaction: discord.Interaction):
     embed = discord.Embed(
         title="📘 Manual do Recruta",
-        description=(
-            "Escolha uma parte no menu abaixo para ler o conteúdo completo.\n\n"
-            "**Partes disponíveis:**\n"
-            + "\n".join(f"📘 {nome}" for nome in MANUAL_RECRUTA_DADOS.keys())
-        ),
+        description="Escolha uma parte no menu abaixo.",
         color=COR_SANGUE,
         timestamp=datetime.datetime.now(datetime.timezone.utc),
     )
@@ -2441,48 +1296,11 @@ async def manual_recruta(interaction: discord.Interaction):
     await interaction.response.send_message(embed=embed, view=ManualRecrutaView())
 
 
-class ManualCaboSelect(discord.ui.Select):
-    def __init__(self):
-        options = [
-            discord.SelectOption(label=nome, emoji="📘", description="Ler esta parte do manual")
-            for nome in MANUAL_CABO_DADOS.keys()
-        ]
-        super().__init__(
-            placeholder="Escolha uma parte do Manual do Cabo...",
-            min_values=1,
-            max_values=1,
-            options=options,
-            custom_id="menu_manual_cabo",
-        )
-
-    async def callback(self, interaction: discord.Interaction):
-        parte = self.values[0]
-        info = MANUAL_CABO_DADOS[parte]
-        embed = discord.Embed(
-            title=info["titulo"],
-            description=info["texto"],
-            color=COR_SANGUE,
-            timestamp=datetime.datetime.now(datetime.timezone.utc),
-        )
-        embed.set_footer(text=FOOTER)
-        await interaction.response.send_message(embed=embed, ephemeral=True)
-
-
-class ManualCaboView(discord.ui.View):
-    def __init__(self):
-        super().__init__(timeout=None)
-        self.add_item(ManualCaboSelect())
-
-
 @manual.command(name="cabo", description="Consulta o Manual do Cabo por partes")
 async def manual_cabo(interaction: discord.Interaction):
     embed = discord.Embed(
         title="📘 Manual do Cabo",
-        description=(
-            "Escolha uma parte no menu abaixo para ler o conteúdo completo.\n\n"
-            "**Partes disponíveis:**\n"
-            + "\n".join(f"📘 {nome}" for nome in MANUAL_CABO_DADOS.keys())
-        ),
+        description="Escolha uma parte no menu abaixo.",
         color=COR_SANGUE,
         timestamp=datetime.datetime.now(datetime.timezone.utc),
     )
@@ -2496,51 +1314,11 @@ bot.tree.add_command(manual)
 # ==============================
 # 📌 /requisitos
 # ==============================
-class RequisitosSelect(discord.ui.Select):
-    def __init__(self):
-        options = [
-            discord.SelectOption(label=nome, emoji="📌", description="Ver patente e requisitos")
-            for nome in REQUISITOS.keys()
-        ]
-        super().__init__(
-            placeholder="Escolha um órgão...",
-            min_values=1,
-            max_values=1,
-            options=options,
-            custom_id="menu_requisitos",
-        )
-
-    async def callback(self, interaction: discord.Interaction):
-        orgao = self.values[0]
-        info = REQUISITOS[orgao]
-        embed = discord.Embed(
-            title=f"📌 Requisitos — {orgao}",
-            color=COR_SANGUE,
-            timestamp=datetime.datetime.now(datetime.timezone.utc),
-        )
-        embed.add_field(name="🎖️ Patente necessária", value=info["patente"], inline=False)
-        embed.add_field(name="✅ Requisitos", value=formatar_lista_req(info["requisitos"]), inline=False)
-        for titulo, itens in info.get("extras", {}).items():
-            embed.add_field(name=titulo, value=formatar_lista_req(itens), inline=False)
-        embed.set_footer(text=FOOTER)
-        await interaction.response.send_message(embed=embed, ephemeral=True)
-
-
-class RequisitosView(discord.ui.View):
-    def __init__(self):
-        super().__init__(timeout=None)
-        self.add_item(RequisitosSelect())
-
-
 @bot.tree.command(name="requisitos", description="Consulta a patente e os requisitos de cada órgão")
 async def requisitos(interaction: discord.Interaction):
     embed = discord.Embed(
         title="📌 Requisitos dos Órgãos",
-        description=(
-            "Escolha um órgão no menu abaixo para ver a patente necessária e os requisitos.\n\n"
-            "**Órgãos disponíveis:**\n"
-            + "\n".join(f"📌 {nome}" for nome in REQUISITOS.keys())
-        ),
+        description="Escolha um órgão no menu abaixo.",
         color=COR_SANGUE,
         timestamp=datetime.datetime.now(datetime.timezone.utc),
     )
@@ -2564,7 +1342,7 @@ async def lema(interaction: discord.Interaction):
 
 
 # ==============================
-# 🚪 CONFIGURAÇÃO DE ENTRADA / SAÍDA
+# 🚪 ENTRADA / SAÍDA
 # ==============================
 @bot.tree.command(name="entrar", description="Define o canal de boas-vindas automático")
 @is_staff()
@@ -2576,19 +1354,8 @@ async def entrar(interaction: discord.Interaction, canal: discord.TextChannel):
     dados[guild_id]["canal_entrada"] = canal.id
     salvar_entrada_saida(dados)
     await interaction.response.send_message(
-        f"✅ **Sucesso!** Canal de entrada definido como {canal.mention}.\n"
-        f"_(esta mensagem será apagada em 30 segundos)_",
-        ephemeral=True,
+        f"✅ Canal de entrada definido como {canal.mention}.", ephemeral=True
     )
-
-    async def apagar_depois():
-        await asyncio.sleep(30)
-        try:
-            await interaction.delete_original_response()
-        except Exception:
-            pass
-
-    asyncio.create_task(apagar_depois())
 
 
 @bot.tree.command(name="sair", description="Define o canal de despedida automático")
@@ -2601,23 +1368,12 @@ async def sair(interaction: discord.Interaction, canal: discord.TextChannel):
     dados[guild_id]["canal_saida"] = canal.id
     salvar_entrada_saida(dados)
     await interaction.response.send_message(
-        f"✅ **Sucesso!** Canal de saída definido como {canal.mention}.\n"
-        f"_(esta mensagem será apagada em 30 segundos)_",
-        ephemeral=True,
+        f"✅ Canal de saída definido como {canal.mention}.", ephemeral=True
     )
-
-    async def apagar_depois():
-        await asyncio.sleep(30)
-        try:
-            await interaction.delete_original_response()
-        except Exception:
-            pass
-
-    asyncio.create_task(apagar_depois())
 
 
 # ==============================
-# 🎛️ DROPDOWNS CUSTOMIZADOS
+# 🎛️ DROPDOWNS
 # ==============================
 dropdown = app_commands.Group(name="dropdown", description="Gerenciar dropdowns customizados")
 
@@ -2649,13 +1405,13 @@ def parsear_opcoes(opcoes_str: str) -> list:
     return novas
 
 
-@dropdown.command(name="create", description="Cria e envia um dropdown (opções são opcionais)")
+@dropdown.command(name="create", description="Cria e envia um dropdown")
 @is_staff()
 @app_commands.describe(
     canal="Canal onde o dropdown será enviado",
     titulo="Título do embed",
     descricao="Descrição do embed",
-    placeholder="Texto exibido no dropdown antes de escolher",
+    placeholder="Texto exibido no dropdown",
     cor_hex="Cor em hexadecimal (ex: B40000)",
     opcoes="(Opcional) Formato: Label|cargo1,cargo2;Label2|cargo3",
 )
@@ -2669,14 +1425,11 @@ async def dropdown_create(
     opcoes: Optional[str] = None,
 ):
     try:
-        cor_limpa = cor_hex.replace("#", "").strip()
-        cor_int = int(cor_limpa, 16)
+        cor_int = int(cor_hex.replace("#", "").strip(), 16)
         if not (0 <= cor_int <= 0xFFFFFF):
             raise ValueError
     except ValueError:
-        await interaction.response.send_message(
-            "❌ Cor inválida. Use hexadecimal de 6 dígitos, ex: `B40000`.", ephemeral=True
-        )
+        await interaction.response.send_message("❌ Cor inválida. Use hexadecimal, ex: `B40000`.", ephemeral=True)
         return
 
     opcoes_parsed = []
@@ -2684,11 +1437,7 @@ async def dropdown_create(
         try:
             opcoes_parsed = parsear_opcoes(opcoes)
         except Exception as e:
-            await interaction.response.send_message(
-                f"❌ Formato de opções inválido: {e}\n\n"
-                f"Use: `Label|cargo1,cargo2;Label2|cargo3`",
-                ephemeral=True,
-            )
+            await interaction.response.send_message(f"❌ Formato inválido: {e}", ephemeral=True)
             return
 
     cid = gerar_id_dropdown()
@@ -2710,41 +1459,20 @@ async def dropdown_create(
     try:
         msg = await canal.send(embed=embed, view=view)
     except discord.Forbidden:
-        await interaction.response.send_message(
-            f"❌ Não tenho permissão para enviar mensagens em {canal.mention}.", ephemeral=True
-        )
+        await interaction.response.send_message(f"❌ Sem permissão em {canal.mention}.", ephemeral=True)
         return
     except Exception as e:
-        await interaction.response.send_message(
-            f"❌ Erro ao enviar dropdown: {e}", ephemeral=True
-        )
+        await interaction.response.send_message(f"❌ Erro: {e}", ephemeral=True)
         return
 
     config["message_id"] = msg.id
     salvar_dropdowns(dados)
-    
     if len(view.children) > 0:
         bot.add_view(view)
 
-    tem_opcoes = len(opcoes_parsed) > 0
-    confirm = discord.Embed(
-        title="✅ Dropdown criado e enviado",
-        description=(
-            f"**ID:** `{cid}`\n"
-            f"**Canal:** {canal.mention}\n"
-            f"**Mensagem:** [clique aqui]({msg.jump_url})\n"
-            f"**Opções:** {len(opcoes_parsed)}\n\n"
-            + (
-                "_O dropdown já está funcional._"
-                if tem_opcoes
-                else "_Nenhuma opção informada. O texto foi enviado sem menus._"
-            )
-        ),
-        color=COR_SANGUE,
-        timestamp=datetime.datetime.now(datetime.timezone.utc),
+    await interaction.response.send_message(
+        f"✅ Dropdown `{cid}` criado em {canal.mention}!", ephemeral=True
     )
-    confirm.set_footer(text=FOOTER)
-    await interaction.response.send_message(embed=confirm, ephemeral=True)
 
 
 @dropdown.command(name="list", description="Lista todos os dropdowns criados")
@@ -2754,28 +1482,22 @@ async def dropdown_list(interaction: discord.Interaction):
     if not dados:
         await interaction.response.send_message("📭 Nenhum dropdown criado ainda.", ephemeral=True)
         return
-
     linhas = []
     for cid, cfg in dados.items():
         canal = interaction.guild.get_channel(cfg["canal_id"])
-        linhas.append(
-            f"**`{cid}`** — {cfg['titulo']} "
-            f"(#{canal.name if canal else '?'}) — {len(cfg['opcoes'])} opções"
-        )
-
+        linhas.append(f"**`{cid}`** — {cfg['titulo']} (#{canal.name if canal else '?'}) — {len(cfg['opcoes'])} opções")
     embed = discord.Embed(
         title="🎛️ Dropdowns criados",
         description="\n".join(linhas)[:4000],
         color=COR_SANGUE,
-        timestamp=datetime.datetime.now(datetime.timezone.utc),
     )
     embed.set_footer(text=FOOTER)
     await interaction.response.send_message(embed=embed, ephemeral=True)
 
 
-@dropdown.command(name="delete", description="Deleta um dropdown do banco (não apaga a mensagem já enviada)")
+@dropdown.command(name="delete", description="Deleta um dropdown do banco")
 @is_staff()
-@app_commands.describe(id_dropdown="ID do dropdown (veja em /dropdown list)")
+@app_commands.describe(id_dropdown="ID do dropdown")
 async def dropdown_delete(interaction: discord.Interaction, id_dropdown: str):
     dados = carregar_dropdowns()
     if id_dropdown not in dados:
@@ -2783,11 +1505,7 @@ async def dropdown_delete(interaction: discord.Interaction, id_dropdown: str):
         return
     del dados[id_dropdown]
     salvar_dropdowns(dados)
-    await interaction.response.send_message(
-        f"🗑️ Dropdown `{id_dropdown}` removido do banco.\n"
-        f"_A mensagem antiga continuará aparecendo, mas os botões não darão cargo._",
-        ephemeral=True,
-    )
+    await interaction.response.send_message(f"🗑️ Dropdown `{id_dropdown}` removido.", ephemeral=True)
 
 
 bot.tree.add_command(dropdown)
@@ -2801,7 +1519,7 @@ bot.tree.add_command(dropdown)
 @app_commands.describe(membro="Membro a ser banido", motivo="Motivo do banimento")
 async def ban(interaction: discord.Interaction, membro: discord.Member, motivo: str = "Não especificado"):
     if membro.top_role >= interaction.guild.me.top_role:
-        await interaction.response.send_message("❌ Não posso banir este membro (cargo maior ou igual ao meu).")
+        await interaction.response.send_message("❌ Não posso banir este membro.")
         return
     try:
         await membro.ban(reason=f"{interaction.user} | {motivo}")
@@ -2847,7 +1565,6 @@ async def mute(interaction: discord.Interaction, membro: discord.Member, duracao
     if not matches:
         await interaction.response.send_message("❌ Formato inválido. Use: `10m`, `1h`, `2d`.")
         return
-
     total = datetime.timedelta()
     for m in matches:
         valor = int(m.group(1))
@@ -2860,19 +1577,14 @@ async def mute(interaction: discord.Interaction, membro: discord.Member, duracao
             total += datetime.timedelta(hours=valor)
         elif unidade == 'd':
             total += datetime.timedelta(days=valor)
-
     if total > datetime.timedelta(days=28):
         await interaction.response.send_message("❌ Duração máxima: 28 dias.")
         return
-
     try:
         await membro.timeout(total, reason=f"{interaction.user} | {motivo}")
         embed = discord.Embed(
             title="🟡 Membro Silenciado",
-            description=(f"**Membro:** {membro.mention}\n"
-                         f"**Duração:** {duracao}\n"
-                         f"**Motivo:** {motivo}\n"
-                         f"**Moderador:** {interaction.user.mention}"),
+            description=f"**Membro:** {membro.mention}\n**Duração:** {duracao}\n**Motivo:** {motivo}\n**Moderador:** {interaction.user.mention}",
             color=COR_SANGUE,
             timestamp=datetime.datetime.now(datetime.timezone.utc),
         )
@@ -2936,13 +1648,9 @@ async def warning(interaction: discord.Interaction, membro: discord.Member, moti
     })
     salvar_warnings(dados)
     total = len(dados[guild_id][user_id])
-
     embed = discord.Embed(
         title="⚠️ Advertência Registrada",
-        description=(f"**Membro:** {membro.mention}\n"
-                     f"**Motivo:** {motivo}\n"
-                     f"**Moderador:** {interaction.user.mention}\n"
-                     f"**Total de advertências:** {total}"),
+        description=f"**Membro:** {membro.mention}\n**Motivo:** {motivo}\n**Moderador:** {interaction.user.mention}\n**Total:** {total}",
         color=COR_SANGUE,
         timestamp=datetime.datetime.now(datetime.timezone.utc),
     )
@@ -2965,11 +1673,7 @@ async def warnings(interaction: discord.Interaction, membro: discord.Member):
     if not lista:
         await interaction.response.send_message(f"✅ {membro.mention} não tem advertências.")
         return
-
-    embed = discord.Embed(
-        title=f"⚠️ Advertências de {membro.display_name}",
-        color=COR_SANGUE,
-    )
+    embed = discord.Embed(title=f"⚠️ Advertências de {membro.display_name}", color=COR_SANGUE)
     for i, w in enumerate(lista, 1):
         embed.add_field(
             name=f"#{i} — {w['data'][:10]}",
@@ -2996,7 +1700,7 @@ async def clearwarnings(interaction: discord.Interaction, membro: discord.Member
 
 
 # ==============================
-# 🧹 LIMPEZA DE MENSAGENS
+# 🧹 LIMPEZA
 # ==============================
 @bot.tree.command(name="clear", description="Apaga uma quantidade específica de mensagens do canal")
 @is_staff()
@@ -3010,18 +1714,12 @@ async def clear(interaction: discord.Interaction, quantidade: int):
         deletadas = await interaction.channel.purge(limit=quantidade)
         embed = discord.Embed(
             title="🧹 Limpeza Executada",
-            description=(
-                f"**Canal:** {interaction.channel.mention}\n"
-                f"**Mensagens apagadas:** {len(deletadas)}\n"
-                f"**Moderador:** {interaction.user.mention}"
-            ),
+            description=f"**Canal:** {interaction.channel.mention}\n**Mensagens apagadas:** {len(deletadas)}\n**Moderador:** {interaction.user.mention}",
             color=COR_SANGUE,
             timestamp=datetime.datetime.now(datetime.timezone.utc),
         )
         embed.set_footer(text=FOOTER)
         await interaction.followup.send(embed=embed, ephemeral=True)
-    except discord.Forbidden:
-        await interaction.followup.send("❌ Não tenho permissão para apagar mensagens neste canal.", ephemeral=True)
     except Exception as e:
         await interaction.followup.send(f"❌ Erro ao limpar: {e}", ephemeral=True)
 
@@ -3035,26 +1733,17 @@ async def clearuser(interaction: discord.Interaction, membro: discord.Member, qu
         return
     await interaction.response.defer(ephemeral=True)
     try:
-        def check(msg):
-            return msg.author.id == membro.id
-        deletadas = await interaction.channel.purge(limit=quantidade, check=check)
+        deletadas = await interaction.channel.purge(limit=quantidade, check=lambda m: m.author.id == membro.id)
         embed = discord.Embed(
             title="🧹 Limpeza por Usuário",
-            description=(
-                f"**Canal:** {interaction.channel.mention}\n"
-                f"**Usuário:** {membro.mention}\n"
-                f"**Mensagens apagadas:** {len(deletadas)}\n"
-                f"**Moderador:** {interaction.user.mention}"
-            ),
+            description=f"**Canal:** {interaction.channel.mention}\n**Usuário:** {membro.mention}\n**Mensagens apagadas:** {len(deletadas)}\n**Moderador:** {interaction.user.mention}",
             color=COR_SANGUE,
             timestamp=datetime.datetime.now(datetime.timezone.utc),
         )
         embed.set_footer(text=FOOTER)
         await interaction.followup.send(embed=embed, ephemeral=True)
-    except discord.Forbidden:
-        await interaction.followup.send("❌ Não tenho permissão para apagar mensagens neste canal.", ephemeral=True)
     except Exception as e:
-        await interaction.followup.send(f"❌ Erro ao limpar: {e}", ephemeral=True)
+        await interaction.followup.send(f"❌ Erro: {e}", ephemeral=True)
 
 
 @bot.tree.command(name="clearbot", description="Apaga mensagens de bots no canal")
@@ -3066,25 +1755,17 @@ async def clearbot(interaction: discord.Interaction, quantidade: int = 100):
         return
     await interaction.response.defer(ephemeral=True)
     try:
-        def check(msg):
-            return msg.author.bot
-        deletadas = await interaction.channel.purge(limit=quantidade, check=check)
+        deletadas = await interaction.channel.purge(limit=quantidade, check=lambda m: m.author.bot)
         embed = discord.Embed(
             title="🧹 Limpeza de Bots",
-            description=(
-                f"**Canal:** {interaction.channel.mention}\n"
-                f"**Mensagens apagadas:** {len(deletadas)}\n"
-                f"**Moderador:** {interaction.user.mention}"
-            ),
+            description=f"**Canal:** {interaction.channel.mention}\n**Mensagens apagadas:** {len(deletadas)}\n**Moderador:** {interaction.user.mention}",
             color=COR_SANGUE,
             timestamp=datetime.datetime.now(datetime.timezone.utc),
         )
         embed.set_footer(text=FOOTER)
         await interaction.followup.send(embed=embed, ephemeral=True)
-    except discord.Forbidden:
-        await interaction.followup.send("❌ Não tenho permissão para apagar mensagens neste canal.", ephemeral=True)
     except Exception as e:
-        await interaction.followup.send(f"❌ Erro ao limpar: {e}", ephemeral=True)
+        await interaction.followup.send(f"❌ Erro: {e}", ephemeral=True)
 
 
 # ==============================
@@ -3098,10 +1779,7 @@ class DupeConfirmView(discord.ui.View):
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
         if interaction.user.id != self.autor_id:
-            await interaction.response.send_message(
-                "❌ Apenas quem executou o comando pode confirmar.",
-                ephemeral=True,
-            )
+            await interaction.response.send_message("❌ Apenas quem executou o comando pode confirmar.", ephemeral=True)
             return False
         return True
 
@@ -3109,66 +1787,39 @@ class DupeConfirmView(discord.ui.View):
     async def confirmar(self, interaction: discord.Interaction, button: discord.ui.Button):
         for item in self.children:
             item.disabled = True
-        await interaction.response.edit_message(
-            content="💥 **Dupe autorizado.** Clonando canal e apagando o antigo...",
-            view=self,
-        )
+        await interaction.response.edit_message(content="💥 **Dupe autorizado.** Clonando canal...", view=self)
         canal_antigo = self.canal_original
         try:
-            canal_novo = await canal_antigo.clone(
-                reason=f"Dupe executado por {interaction.user} ({interaction.user.id})"
-            )
+            canal_novo = await canal_antigo.clone(reason=f"Dupe por {interaction.user}")
             await canal_novo.edit(position=canal_antigo.position)
-            await canal_antigo.delete(
-                reason=f"Dupe executado por {interaction.user} ({interaction.user.id})"
-            )
+            await canal_antigo.delete(reason=f"Dupe por {interaction.user}")
             embed = discord.Embed(
                 title="💥 Canal Duplicado",
-                description=(
-                    f"Este canal foi **recriado** para limpar todas as mensagens antigas.\n\n"
-                    f"**Executor:** {interaction.user.mention}\n"
-                    f"**Canal original:** `#{canal_antigo.name}`"
-                ),
+                description=f"Canal recriado.\n**Executor:** {interaction.user.mention}",
                 color=COR_SANGUE,
                 timestamp=datetime.datetime.now(datetime.timezone.utc),
             )
             embed.set_footer(text=FOOTER)
             await canal_novo.send(embed=embed)
-        except discord.Forbidden:
-            await interaction.followup.send(
-                "❌ Não tenho permissão para **Gerenciar Canais** neste servidor.",
-                ephemeral=True,
-            )
         except Exception as e:
-            await interaction.followup.send(f"❌ Erro ao executar dupe: {e}", ephemeral=True)
+            await interaction.followup.send(f"❌ Erro: {e}", ephemeral=True)
 
     @discord.ui.button(label="❌ Cancelar", style=discord.ButtonStyle.secondary)
     async def cancelar(self, interaction: discord.Interaction, button: discord.ui.Button):
         for item in self.children:
             item.disabled = True
-        await interaction.response.edit_message(
-            content="❌ **Dupe cancelado.**",
-            view=self,
-        )
+        await interaction.response.edit_message(content="❌ **Dupe cancelado.**", view=self)
 
 
-@bot.tree.command(name="dupe", description="Clona o canal e apaga o antigo (limpa TODAS as mensagens, até antigas)")
+@bot.tree.command(name="dupe", description="Clona o canal e apaga o antigo")
 @is_staff()
 async def dupe(interaction: discord.Interaction):
     if not isinstance(interaction.channel, discord.TextChannel):
-        await interaction.response.send_message(
-            "❌ Este comando só funciona em canais de texto.",
-            ephemeral=True,
-        )
+        await interaction.response.send_message("❌ Apenas canais de texto.", ephemeral=True)
         return
     embed = discord.Embed(
         title="💥 Confirmação de Dupe",
-        description=(
-            f"Você está prestes a **clonar** {interaction.channel.mention} e **apagar o canal original**.\n\n"
-            "⚠️ **Isso vai remover TODAS as mensagens**, inclusive as com mais de 14 dias.\n"
-            "⚠️ **Permissões, tópico, posição e categoria serão mantidos** no canal novo.\n\n"
-            "Tem certeza?"
-        ),
+        description=f"Vai clonar {interaction.channel.mention} e apagar o original. Tem certeza?",
         color=COR_SANGUE,
         timestamp=datetime.datetime.now(datetime.timezone.utc),
     )
@@ -3185,7 +1836,7 @@ async def dupe(interaction: discord.Interaction):
 @app_commands.describe(segundos="Segundos entre mensagens (0 desativa)")
 async def slowmode(interaction: discord.Interaction, segundos: int):
     if segundos < 0 or segundos > 21600:
-        await interaction.response.send_message("❌ Use entre 0 e 21600 segundos (6 horas).", ephemeral=True)
+        await interaction.response.send_message("❌ Use entre 0 e 21600 segundos.", ephemeral=True)
         return
     await interaction.channel.edit(slowmode_delay=segundos)
     if segundos == 0:
@@ -3253,6 +1904,300 @@ async def avatar(interaction: discord.Interaction, membro: discord.Member = None
     membro = membro or interaction.user
     embed = discord.Embed(title=f"🖼️ Avatar de {membro.display_name}", color=COR_SANGUE)
     embed.set_image(url=membro.display_avatar.url)
+    embed.set_footer(text=FOOTER)
+    await interaction.response.send_message(embed=embed)
+
+
+# ==============================
+# 💰 ECONOMIA — GLITCHCOINS
+# ==============================
+
+# --- /saldo ---
+@bot.tree.command(name="saldo", description="Mostra seu saldo de Glitchcoins ou de outro membro")
+@app_commands.describe(membro="Membro para consultar (opcional)")
+async def saldo(interaction: discord.Interaction, membro: discord.Member = None):
+    alvo = membro or interaction.user
+    coins = get_saldo(alvo.id)
+    embed = discord.Embed(
+        title="💰 Saldo — Glitchcoins",
+        description=f"{alvo.mention} possui **{coins:,} Glitchcoins** 🪙",
+        color=COR_SANGUE,
+        timestamp=datetime.datetime.now(datetime.timezone.utc),
+    )
+    embed.set_footer(text=FOOTER)
+    await interaction.response.send_message(embed=embed)
+
+
+# --- /add_glitch ---
+@bot.tree.command(name="add_glitch", description="[ADMIN] Adiciona Glitchcoins a um membro")
+@app_commands.describe(membro="Membro que receberá os coins", quantidade="Quantidade a adicionar")
+async def add_glitch(interaction: discord.Interaction, membro: discord.Member, quantidade: int):
+    if interaction.user.id != ADMIN_ECONOMIA_ID:
+        await interaction.response.send_message("❌ Apenas o administrador da economia pode usar este comando.", ephemeral=True)
+        return
+    if quantidade <= 0:
+        await interaction.response.send_message("❌ A quantidade deve ser maior que 0.", ephemeral=True)
+        return
+    add_saldo(membro.id, quantidade)
+    novo_saldo = get_saldo(membro.id)
+    embed = discord.Embed(
+        title="✅ Glitchcoins Adicionados",
+        description=f"**{quantidade:,} Glitchcoins** adicionados para {membro.mention}.\nNovo saldo: **{novo_saldo:,} Glitchcoins** 🪙",
+        color=COR_SANGUE,
+        timestamp=datetime.datetime.now(datetime.timezone.utc),
+    )
+    embed.set_footer(text=FOOTER)
+    await interaction.response.send_message(embed=embed)
+
+
+# --- /trabalhar ---
+@bot.tree.command(name="trabalhar", description="Colete seus Glitchcoins diários (uma vez por dia)")
+async def trabalhar(interaction: discord.Interaction):
+    daily = carregar_daily()
+    uid = str(interaction.user.id)
+    agora = datetime.datetime.now(datetime.timezone.utc)
+
+    if uid in daily:
+        ultimo = datetime.datetime.fromisoformat(daily[uid])
+        diff = agora - ultimo
+        if diff.total_seconds() < 86400:
+            restante = 86400 - diff.total_seconds()
+            horas = int(restante // 3600)
+            minutos = int((restante % 3600) // 60)
+            await interaction.response.send_message(
+                f"⏰ Você já trabalhou hoje! Volte em **{horas}h {minutos}m**.", ephemeral=True
+            )
+            return
+
+    ganho = random.randint(100, 1000)
+    add_saldo(interaction.user.id, ganho)
+    daily[uid] = agora.isoformat()
+    salvar_daily(daily)
+
+    frases = [
+        "Você fez horas extras no quartel",
+        "Você vendeu informações secretas",
+        "Você completou uma missão de reconhecimento",
+        "Você treinou recrutas e foi recompensado",
+        "Você participou de uma operação especial",
+    ]
+
+    embed = discord.Embed(
+        title="💼 Trabalho Concluído!",
+        description=(
+            f"{random.choice(frases)} e recebeu **{ganho:,} Glitchcoins** 🪙\n\n"
+            f"Saldo atual: **{get_saldo(interaction.user.id):,} Glitchcoins**"
+        ),
+        color=COR_SANGUE,
+        timestamp=agora,
+    )
+    embed.set_footer(text=FOOTER)
+    await interaction.response.send_message(embed=embed)
+
+
+# --- /apostar ---
+@bot.tree.command(name="apostar", description="Aposte seus Glitchcoins! (0 = bônus grátis entre 10-100)")
+@app_commands.describe(quantidade="Quantidade para apostar (0 para bônus grátis)")
+async def apostar(interaction: discord.Interaction, quantidade: int):
+    uid = interaction.user.id
+
+    if quantidade < 0:
+        await interaction.response.send_message("❌ A aposta não pode ser negativa.", ephemeral=True)
+        return
+
+    if quantidade == 0:
+        bonus = random.randint(10, 100)
+        add_saldo(uid, bonus)
+        embed = discord.Embed(
+            title="🎁 Bônus Grátis!",
+            description=(
+                f"Você não tinha nada para apostar, mas a sorte sorriu!\n"
+                f"Recebeu **{bonus} Glitchcoins** de bônus grátis 🪙\n\n"
+                f"Saldo atual: **{get_saldo(uid):,} Glitchcoins**"
+            ),
+            color=discord.Color.gold(),
+            timestamp=datetime.datetime.now(datetime.timezone.utc),
+        )
+        embed.set_footer(text=FOOTER)
+        await interaction.response.send_message(embed=embed)
+        return
+
+    saldo_atual = get_saldo(uid)
+    if quantidade > saldo_atual:
+        await interaction.response.send_message(
+            f"❌ Saldo insuficiente! Você tem **{saldo_atual:,} Glitchcoins**.", ephemeral=True
+        )
+        return
+
+    if random.random() < 0.45:
+        multiplicador = random.choice([1.5, 2.0, 2.5, 3.0])
+        ganho = int(quantidade * multiplicador)
+        set_saldo(uid, saldo_atual - quantidade + ganho)
+        embed = discord.Embed(
+            title="🎰 Lorrita — Você GANHOU!",
+            description=(
+                f"🎉 Multiplicador: **{multiplicador}x**\n"
+                f"Apostou: **{quantidade:,}** | Ganhou: **{ganho:,} Glitchcoins** 🪙\n\n"
+                f"Saldo atual: **{get_saldo(uid):,} Glitchcoins**"
+            ),
+            color=discord.Color.green(),
+            timestamp=datetime.datetime.now(datetime.timezone.utc),
+        )
+    else:
+        set_saldo(uid, saldo_atual - quantidade)
+        embed = discord.Embed(
+            title="🎰 Lorrita — Você PERDEU!",
+            description=(
+                f"💸 Mais sorte na próxima vez.\n"
+                f"Perdeu: **{quantidade:,} Glitchcoins** 🪙\n\n"
+                f"Saldo atual: **{get_saldo(uid):,} Glitchcoins**"
+            ),
+            color=discord.Color.red(),
+            timestamp=datetime.datetime.now(datetime.timezone.utc),
+        )
+
+    embed.set_footer(text=FOOTER)
+    await interaction.response.send_message(embed=embed)
+
+
+# --- /casar ---
+class CasamentoView(discord.ui.View):
+    def __init__(self, solicitante: discord.Member, alvo: discord.Member):
+        super().__init__(timeout=60)
+        self.solicitante = solicitante
+        self.alvo = alvo
+
+    @discord.ui.button(label="💍 Aceitar", style=discord.ButtonStyle.success)
+    async def aceitar(self, interaction: discord.Interaction, button: discord.ui.Button):
+        if interaction.user.id != self.alvo.id:
+            await interaction.response.send_message("❌ Este pedido não é para você.", ephemeral=True)
+            return
+
+        # Verificar saldo de ambos no momento de aceitar
+        saldo_sol = get_saldo(self.solicitante.id)
+        saldo_alvo = get_saldo(self.alvo.id)
+
+        if saldo_sol < 50000:
+            await interaction.response.send_message(
+                f"❌ {self.solicitante.mention} não tem mais 50.000 Glitchcoins para o casamento.", ephemeral=True
+            )
+            return
+        if saldo_alvo < 50000:
+            await interaction.response.send_message(
+                "❌ Você não tem 50.000 Glitchcoins para o casamento.", ephemeral=True
+            )
+            return
+
+        for item in self.children:
+            item.disabled = True
+
+        set_saldo(self.solicitante.id, saldo_sol - 50000)
+        set_saldo(self.alvo.id, saldo_alvo - 50000)
+
+        casamentos = carregar_casamentos()
+        sid = str(self.solicitante.id)
+        aid = str(self.alvo.id)
+        casamentos.setdefault(sid, [])
+        casamentos.setdefault(aid, [])
+        if aid not in casamentos[sid]:
+            casamentos[sid].append(aid)
+        if sid not in casamentos[aid]:
+            casamentos[aid].append(sid)
+        salvar_casamentos(casamentos)
+
+        embed = discord.Embed(
+            title="💍 Casamento Realizado!",
+            description=(
+                f"🎊 {self.solicitante.mention} e {self.alvo.mention} agora são casados!\n\n"
+                f"Cada um gastou **50.000 Glitchcoins** pela cerimônia. 💕"
+            ),
+            color=discord.Color.pink(),
+            timestamp=datetime.datetime.now(datetime.timezone.utc),
+        )
+        embed.set_footer(text=FOOTER)
+        await interaction.response.edit_message(embed=embed, view=self)
+
+    @discord.ui.button(label="❌ Recusar", style=discord.ButtonStyle.danger)
+    async def recusar(self, interaction: discord.Interaction, button: discord.ui.Button):
+        if interaction.user.id != self.alvo.id:
+            await interaction.response.send_message("❌ Este pedido não é para você.", ephemeral=True)
+            return
+        for item in self.children:
+            item.disabled = True
+        embed = discord.Embed(
+            title="💔 Pedido Recusado",
+            description=f"{self.alvo.mention} recusou o pedido de {self.solicitante.mention}.",
+            color=discord.Color.red(),
+            timestamp=datetime.datetime.now(datetime.timezone.utc),
+        )
+        embed.set_footer(text=FOOTER)
+        await interaction.response.edit_message(embed=embed, view=self)
+
+
+@bot.tree.command(name="casar", description="Faça um pedido de casamento (custa 50.000 Glitchcoins cada)")
+@app_commands.describe(membro="Membro com quem quer se casar")
+async def casar(interaction: discord.Interaction, membro: discord.Member):
+    if membro.id == interaction.user.id:
+        await interaction.response.send_message("❌ Você não pode se casar consigo mesmo.", ephemeral=True)
+        return
+    if membro.bot:
+        await interaction.response.send_message("❌ Você não pode se casar com um bot.", ephemeral=True)
+        return
+
+    saldo_sol = get_saldo(interaction.user.id)
+    saldo_alvo = get_saldo(membro.id)
+
+    if saldo_sol < 50000:
+        await interaction.response.send_message(
+            f"❌ Você precisa de **50.000 Glitchcoins** para se casar. Você tem **{saldo_sol:,}**.", ephemeral=True
+        )
+        return
+    if saldo_alvo < 50000:
+        await interaction.response.send_message(
+            f"❌ {membro.mention} precisa de **50.000 Glitchcoins** para se casar. Ele(a) tem **{saldo_alvo:,}**.", ephemeral=True
+        )
+        return
+
+    view = CasamentoView(interaction.user, membro)
+    embed = discord.Embed(
+        title="💍 Pedido de Casamento!",
+        description=(
+            f"{interaction.user.mention} está pedindo {membro.mention} em casamento! 💕\n\n"
+            f"Ambos precisam ter **50.000 Glitchcoins** (serão descontados ao aceitar).\n\n"
+            f"{membro.mention}, você aceita?"
+        ),
+        color=discord.Color.pink(),
+        timestamp=datetime.datetime.now(datetime.timezone.utc),
+    )
+    embed.set_footer(text=FOOTER)
+    await interaction.response.send_message(embed=embed, view=view)
+
+
+# --- /casamentos ---
+@bot.tree.command(name="casamentos", description="Mostra com quem você ou outro membro é casado")
+@app_commands.describe(membro="Membro para consultar (opcional)")
+async def casamentos_cmd(interaction: discord.Interaction, membro: discord.Member = None):
+    alvo = membro or interaction.user
+    casamentos = carregar_casamentos()
+    lista_ids = casamentos.get(str(alvo.id), [])
+
+    if not lista_ids:
+        await interaction.response.send_message(
+            f"💔 {alvo.mention} não é casado(a) com ninguém.", ephemeral=True
+        )
+        return
+
+    mencoes = []
+    for uid in lista_ids:
+        membro_casado = interaction.guild.get_member(int(uid))
+        mencoes.append(membro_casado.mention if membro_casado else f"ID: {uid}")
+
+    embed = discord.Embed(
+        title="💍 Casamentos",
+        description=f"{alvo.mention} é casado(a) com:\n" + "\n".join(f"💕 {m}" for m in mencoes),
+        color=discord.Color.pink(),
+        timestamp=datetime.datetime.now(datetime.timezone.utc),
+    )
     embed.set_footer(text=FOOTER)
     await interaction.response.send_message(embed=embed)
 
