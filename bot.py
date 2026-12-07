@@ -128,6 +128,7 @@ class JJSistema:
             "canal_id": canal_jj.id,
             "total": total_jjs,
             "atual": 0
+        }
 class JJSistema:
     @staticmethod
     async def processar_relatorio(message: discord.Message):
