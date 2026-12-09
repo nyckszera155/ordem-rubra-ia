@@ -33,8 +33,11 @@ COR_SANGUE = discord.Color.from_rgb(180, 0, 0)
 ADMIN_ECONOMIA_ID = 1325269142122659880
 CARGO_CANDIDATO_ID = 1518334879715168348
 
-CANAL_BOLETIM_ID = 1561741605747036313 
+# CANAIS
+CANAL_ADVERTENCIA_ID = 1561741605747036313 # O ID da print 1 (advertências)
+CANAL_PUNICAO_ID = 1560019587691581501     # O ID do quadrinho da vergonha
 
+# CARGOS DE ADVERTÊNCIA
 CARGO_ADV_1 = 1561742131725344778  # Mute 1 hora
 CARGO_ADV_2 = 1561742285224411268  # Mute 1 dia
 CARGO_ADV_3 = 1561742343307268268  # Mute 3 dias
@@ -85,10 +88,6 @@ class JJView(discord.ui.View):
         self.user_id = user_id
         self.proximo = proximo
 
-    async def on_timeout(self):
-        for item in self.children:
-            item.disabled = True
-
     @discord.ui.select(
         placeholder="Selecione o formato correto do JJ...",
         options=[
@@ -115,7 +114,8 @@ class JJView(discord.ui.View):
 class JJSistema:
     @staticmethod
     async def processar_relatorio(message: discord.Message):
-        if message.channel.id != CANAL_BOLETIM_ID:
+        # Lê o canal de punição (quadrinho da vergonha)
+        if message.channel.id != CANAL_PUNICAO_ID:
             return
 
         conteudo = message.content
@@ -128,8 +128,7 @@ class JJSistema:
         if total_jjs > len(NUMEROS_JJ):
             try:
                 await message.channel.send(
-                    f"⚠️ O relatório pediu **{total_jjs} JJ's**, mas o máximo é **{len(NUMEROS_JJ)}**. "
-                    f"Truncando."
+                    f"⚠️ O relatório pediu **{total_jjs} JJ's**, mas o máximo é **{len(NUMEROS_JJ)}**. Truncando."
                 )
             except Exception:
                 pass
@@ -883,7 +882,7 @@ TarefasView = make_select_view("menu_tarefas", TAREFAS_DADOS, "Escolha uma categ
 VedacaoView = make_select_view("menu_vedacao", VEDACAO_DADOS, "Escolha uma parte da Vedação...", "🚫")
 
 # ==============================
-# SETUP HOOK (sync movido p/ cá)
+# SETUP HOOK
 # ==============================
 @bot.event
 async def setup_hook():
@@ -932,7 +931,6 @@ async def on_message(message: discord.Message):
 
     await bot.process_commands(message)
 
-    # Só aplica autorole se realmente necessário (evita rate limit)
     try:
         if message.guild:
             cargo_cand = message.guild.get_role(CARGO_CANDIDATO_ID)
@@ -989,7 +987,6 @@ async def on_member_join(member: discord.Member):
 
 @bot.event
 async def on_member_remove(member: discord.Member):
-    # Limpa sessão de JJ órfã
     if member.id in JJ_SESSOES:
         sessao = JJ_SESSOES.pop(member.id)
         try:
@@ -1015,7 +1012,7 @@ async def on_member_remove(member: discord.Member):
     except Exception: pass
 
 # ==============================
-# VERIFICAÇÃO DE STAFF (guarda DM)
+# VERIFICAÇÃO DE STAFF
 # ==============================
 def is_staff():
     async def predicate(interaction: discord.Interaction):
@@ -1272,6 +1269,7 @@ dropdown = app_commands.Group(name="dropdown", description="Gerenciar dropdowns 
 
 def parsear_opcoes(opcoes_str: str) -> list:
     novas = []
+    values_vistos = set()
     for bloco in opcoes_str.split(";"):
         bloco = bloco.strip()
         if not bloco: continue
@@ -1285,7 +1283,11 @@ def parsear_opcoes(opcoes_str: str) -> list:
         if not cargos:
             raise ValueError(f"Nenhum cargo em: `{bloco}`")
         for c in cargos: int(c)
-        novas.append({"label": label, "value": label.lower().replace(" ", "_")[:100], "cargos": cargos})
+        value = label.lower().replace(" ", "_")[:100]
+        if value in values_vistos:
+            raise ValueError(f"Opção duplicada: `{label}` — use labels diferentes.")
+        values_vistos.add(value)
+        novas.append({"label": label, "value": value, "cargos": cargos})
     if not novas:
         raise ValueError("Nenhuma opção válida encontrada.")
     return novas
@@ -1621,10 +1623,6 @@ class DupeConfirmView(discord.ui.View):
         self.autor_id = autor_id
         self.canal_original = canal_original
 
-    async def on_timeout(self):
-        for item in self.children:
-            item.disabled = True
-
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
         if interaction.user.id != self.autor_id:
             await interaction.response.send_message("❌ Apenas quem executou o comando pode confirmar.", ephemeral=True)
@@ -1935,10 +1933,6 @@ class CasamentoView(discord.ui.View):
         self.solicitante = solicitante
         self.alvo = alvo
 
-    async def on_timeout(self):
-        for item in self.children:
-            item.disabled = True
-
     @discord.ui.button(label="💍 Aceitar", style=discord.ButtonStyle.success)
     async def aceitar(self, interaction: discord.Interaction, button: discord.ui.Button):
         if interaction.user.id != self.alvo.id:
@@ -2057,14 +2051,16 @@ def buscar_cargo_por_nome(guild: discord.Guild, nome: str):
     if exato: return exato
     return discord.utils.find(lambda r: nome.lower() in r.name.lower(), guild.roles)
 
-async def enviar_boletim(interaction: discord.Interaction, titulo: str, cor: discord.Color, texto: str):
-    canal = interaction.guild.get_channel(CANAL_BOLETIM_ID)
+async def enviar_boletim(interaction: discord.Interaction, canal_id: int, texto: str):
+    canal = interaction.guild.get_channel(canal_id)
     if not canal:
         return False
-    embed = discord.Embed(title=f"<:fer_1:1559996825837248523> **{titulo}**", color=cor, description=texto)
-    embed.set_footer(text=FOOTER)
-    await canal.send(embed=embed)
-    return True
+    try:
+        await canal.send(texto)
+        return True
+    except discord.HTTPException as e:
+        print(f"[boletim] erro ao enviar: {e}")
+        return False
 
 
 @bot.tree.command(name="promover", description="[STAFF] Promove um militar")
@@ -2101,12 +2097,9 @@ async def promover(interaction: discord.Interaction, membro: discord.Member, mot
             f"[{icone}] **Motivo:** {motivo}\n\n"
             f"[{icone}] **Data:** {datetime.datetime.now().strftime('%d/%m/%Y')}"
         )
-        ok = await enviar_boletim(interaction, "Relatório de Promoção!", discord.Color.green(), texto)
+        ok = await enviar_boletim(interaction, CANAL_ADVERTENCIA_ID, texto)
         if not ok:
-            await interaction.followup.send(
-                f"⚠️ Ação executada, mas o canal de boletim (`{CANAL_BOLETIM_ID}`) não foi encontrado.",
-                ephemeral=True,
-            )
+            await interaction.followup.send(f"⚠️ Ação executada, mas o canal de boletim (`{CANAL_ADVERTENCIA_ID}`) não foi encontrado.", ephemeral=True)
             return
         await interaction.followup.send(f"✅ {membro.mention} promovido(a) para {cargo_novo.name}.", ephemeral=True)
     except Exception as e:
@@ -2147,12 +2140,9 @@ async def rebaixar(interaction: discord.Interaction, membro: discord.Member, mot
             f"[{icone}] **Motivo:** {motivo}\n\n"
             f"[{icone}] **Data:** {datetime.datetime.now().strftime('%d/%m/%Y')}"
         )
-        ok = await enviar_boletim(interaction, "Relatório de Rebaixamento!", discord.Color.orange(), texto)
+        ok = await enviar_boletim(interaction, CANAL_ADVERTENCIA_ID, texto)
         if not ok:
-            await interaction.followup.send(
-                f"⚠️ Ação executada, mas o canal de boletim (`{CANAL_BOLETIM_ID}`) não foi encontrado.",
-                ephemeral=True,
-            )
+            await interaction.followup.send(f"⚠️ Ação executada, mas o canal de boletim (`{CANAL_ADVERTENCIA_ID}`) não foi encontrado.", ephemeral=True)
             return
         await interaction.followup.send(f"✅ {membro.mention} rebaixado(a) para {cargo_novo.name}.", ephemeral=True)
     except Exception as e:
@@ -2194,6 +2184,7 @@ async def punir(
         mencao_alvo = membro_alvo.mention if membro_alvo else cargo_alvo.mention
         icone = "<:fer_1:1559996825837248523>"
         data_hoje = datetime.datetime.now().strftime("%d/%m/%Y")
+        
         texto_relatorio = (
             f"[{icone}] **Relatório de Punição!**\n\n"
             f"[{icone}] **Responsável:** {responsavel.mention}\n\n"
@@ -2205,14 +2196,14 @@ async def punir(
             f"[{icone}] **Data:** {data_hoje}\n\n"
             f"[{icone}] **Comprovação:** Não precisa."
         )
-        ok = await enviar_boletim(interaction, "Relatório de Punição!", COR_SANGUE, texto_relatorio)
+        
+        # Envia para o canal de PUNIÇÃO
+        ok = await enviar_boletim(interaction, CANAL_PUNICAO_ID, texto_relatorio)
         if not ok:
-            await interaction.followup.send(
-                f"⚠️ Canal de boletim (`{CANAL_BOLETIM_ID}`) não encontrado.",
-                ephemeral=True,
-            )
+            await interaction.followup.send(f"⚠️ Canal de punição (`{CANAL_PUNICAO_ID}`) não encontrado.", ephemeral=True)
             return
-        await interaction.followup.send(f"✅ Punição registrada com sucesso no boletim.", ephemeral=True)
+
+        await interaction.followup.send(f"✅ Punição registrada com sucesso.", ephemeral=True)
     except Exception as e:
         await interaction.followup.send(f"❌ Erro ao registrar punição: {e}", ephemeral=True)
 
@@ -2247,6 +2238,7 @@ async def advertir(interaction: discord.Interaction, membro: discord.Member, mot
         await membro.add_roles(cargo_add, reason=f"Advertência por {interaction.user}")
         icone = "<:fer_1:1559996825837248523>"
         data_hoje = datetime.datetime.now().strftime("%d/%m/%Y")
+        
         texto_relatorio = (
             f"[{icone}] **Relatório de Advertência!**\n\n"
             f"[{icone}] **Responsável:** {responsavel.mention}\n\n"
@@ -2256,12 +2248,11 @@ async def advertir(interaction: discord.Interaction, membro: discord.Member, mot
             f"[{icone}] **Data:** {data_hoje}\n\n"
             f"[{icone}] **Comprovação:** Não precisa."
         )
-        ok = await enviar_boletim(interaction, "Relatório de Advertência!", COR_SANGUE, texto_relatorio)
+        
+        # Envia para o canal de ADVERTÊNCIA
+        ok = await enviar_boletim(interaction, CANAL_ADVERTENCIA_ID, texto_relatorio)
         if not ok:
-            await interaction.followup.send(
-                f"⚠️ Canal de boletim (`{CANAL_BOLETIM_ID}`) não encontrado.",
-                ephemeral=True,
-            )
+            await interaction.followup.send(f"⚠️ Canal de advertência (`{CANAL_ADVERTENCIA_ID}`) não encontrado.", ephemeral=True)
             return
         await interaction.followup.send(f"✅ Advertência aplicada com sucesso em {membro.mention}.", ephemeral=True)
     except Exception as e:
