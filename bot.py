@@ -2154,10 +2154,10 @@ async def rebaixar(interaction: discord.Interaction, membro: discord.Member, mot
 @bot.tree.command(name="punir", description="[STAFF] Registra uma punição de JJ's")
 @is_staff()
 @app_commands.describe(
-    alvo="Militar (ID) ou Cargo (ID) a ser punido", motivo="Motivo da punição",
+    alvo="Militar, Cargo ou Texto (ex: @65.ta)", motivo="Motivo da punição",
     tempo="Até quando deverá ser cumprida a punição (ex: Hoje às 00:00)",
     jjs="Digite apenas o número (ex: 3) ou o texto completo (ex: **3 JJ's**)",
-    canal_pagamento="Canal onde o militar deverá pagar a punição",
+    canal_pagamento="Cole o ID, marque o #canal ou digite o nome (aceita **texto**)",
     comprovacao="Ex: Não precisa, ou link do print/vídeo",
     data="Data da punição (ex: 06/12/2026). Deixe vazio para hoje.",
     responsavel="Marque com @, cole o ID ou digite o nome de quem executou",
@@ -2169,7 +2169,7 @@ async def punir(
     motivo: str, 
     tempo: str,
     jjs: str, 
-    canal_pagamento: discord.TextChannel, 
+    canal_pagamento: str, # <-- MUDOU PARA TEXTO AQUI
     comprovacao: str,
     data: str,
     responsavel: str, 
@@ -2186,34 +2186,40 @@ async def punir(
         # Função para formatar o ID ou Menção
         def formatar_usuario(texto):
             texto = texto.strip()
-            # Se for um ID puro (só números)
             if texto.isdigit():
                 return f"<@{texto}>"
-            # Se for uma menção já formatada
             if texto.startswith("<@") and texto.endswith(">"):
                 return texto
-            # Se for um nome, deixa do jeito que tá
+            return texto
+
+        # Função para formatar o Canal
+        def formatar_canal(texto):
+            # Remove os asteriscos que o Discord coloca ou você digita
+            texto_limpo = texto.replace("*", "").replace("#", "").strip()
+            # Se for um ID numérico, formata como menção de canal <#ID>
+            if texto_limpo.isdigit():
+                return f"<#{texto_limpo}>"
+            # Se for o nome, deixa do jeito que tá (com o # se você digitou)
             return texto
 
         resp_formatado = formatar_usuario(responsavel)
         perm_formatado = formatar_usuario(permissao)
+        canal_formatado = formatar_canal(canal_pagamento)
 
-        membro_alvo, cargo_alvo = None, None
-        id_limpo = alvo.replace("<@", "").replace("&", "").replace(">", "").replace("!", "")
+        # Lógica do alvo (aceita membro, cargo ou texto solto)
+        mencao_alvo = alvo
+        id_limpo = alvo.replace("<@", "").replace("&", "").replace(">", "").replace("!", "").strip()
+        
         if id_limpo.isdigit():
             membro_alvo = interaction.guild.get_member(int(id_limpo))
-            if not membro_alvo:
+            if membro_alvo:
+                mencao_alvo = membro_alvo.mention
+            else:
                 cargo_alvo = interaction.guild.get_role(int(id_limpo))
-        else:
-            membro_alvo = discord.utils.get(interaction.guild.members, name=alvo)
-            if not membro_alvo:
-                cargo_alvo = discord.utils.get(interaction.guild.roles, name=alvo)
-
-        if not membro_alvo and not cargo_alvo:
-            await interaction.followup.send(f"❌ Não encontrei nenhum membro ou cargo com `{alvo}`. Use o ID.", ephemeral=True)
-            return
-
-        mencao_alvo = membro_alvo.mention if membro_alvo else cargo_alvo.mention
+                if cargo_alvo:
+                    mencao_alvo = cargo_alvo.mention
+        # Se não for ID, apenas mantém o texto que você digitou (ex: ** @65.ta **)
+        
         icone = "<:fer_1:1559996825837248523>"
         
         texto_relatorio = (
@@ -2224,7 +2230,7 @@ async def punir(
             f"[{icone}] **Motivo:** {motivo}\n\n"
             f"[{icone}] **Até quando deverá ser cumprida a punição:** {tempo}\n\n"
             f"[{icone}] **Punição:** {jjs_texto}\n\n"
-            f"[{icone}] **Onde deverá pagar:** {canal_pagamento.mention}\n\n"
+            f"[{icone}] **Onde deverá pagar:** {canal_formatado}\n\n"
             f"[{icone}] **Data:** {data_final}\n\n"
             f"[{icone}] **Comprovação:** {comprovacao}"
         )
