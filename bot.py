@@ -32,6 +32,13 @@ COR_SANGUE = discord.Color.from_rgb(180, 0, 0)
 ADMIN_ECONOMIA_ID = 1325269142122659880
 CARGO_CANDIDATO_ID = 1518334879715168348
 
+CANAL_BOLETIM_ID = 1561741605747036313 
+
+# IDs dos cargos de advertência
+CARGO_ADV_1 = 1561742131725344778  # Mute 1 hora
+CARGO_ADV_2 = 1561742285224411268  # Mute 1 dia
+CARGO_ADV_3 = 1561742343307268268  # Mute 3 dias
+
 # ==============================
 # NÚMEROS POR EXTENSO
 # ==============================
@@ -82,7 +89,6 @@ class JJView(discord.ui.View):
                 f"❌ Incorreto! O formato padrão deve ser maiúsculo e com ponto de exclamação.\nPróximo: `{self.proximo}!`",
                 ephemeral=True
             )
-
 
 class JJSistema:
     @staticmethod
@@ -1017,11 +1023,9 @@ async def on_member_update(before: discord.Member, after: discord.Member):
     if not cargo_cand:
         return
 
-    # Só age se o membro tem o Candidato
     if cargo_cand not in after.roles:
         return
 
-    # Se ganhou algum cargo com posição maior que Candidato -> remove
     if tem_cargo_maior_que(after.guild, CARGO_CANDIDATO_ID, after):
         try:
             await after.remove_roles(cargo_cand, reason="Autorole: recebeu cargo maior")
@@ -2201,6 +2205,150 @@ async def casamentos_cmd(interaction: discord.Interaction, membro: discord.Membe
     )
     embed.set_footer(text=FOOTER)
     await interaction.response.send_message(embed=embed)
+
+# ==============================
+# 📜 SISTEMA DE PROMOÇÃO E REBAIXAMENTO
+# ==============================
+CARGOS_HIERARQUIA = [
+    "Recruta", "Soldado", "Cabo", "Terceiro-Sargento", "Segundo-Sargento", "Primeiro-Sargento", "Subtenente",
+    "Aspirante-a-Oficial", "Segundo-Tenente", "Primeiro-Tenente", "Capitão", "Major", "Tenente-Coronel", 
+    "Coronel", "General-de-Brigada", "General-de-Divisão", "General-de-Exército"
+]
+
+def obter_cargo_atual(membro: discord.Member):
+    for cargo in membro.roles:
+        for nome_hierarquia in CARGOS_HIERARQUIA:
+            if nome_hierarquia.lower() in cargo.name.lower():
+                return cargo
+    return None
+
+async def enviar_boletim(interaction: discord.Interaction, acao: str, membro: discord.Member, motivo: str, cargo_novo: str = None):
+    canal = interaction.guild.get_channel(CANAL_BOLETIM_ID)
+    if not canal:
+        return
+
+    icone = "<:fer_1:1559996825837248523>"
+    
+    if acao == "promover":
+        titulo = "Relatório de Promoção!"
+        cor = discord.Color.green()
+    elif acao == "rebaixar":
+        titulo = "Relatório de Rebaixamento!"
+        cor = discord.Color.orange()
+    else:
+        titulo = "Relatório de Advertência!"
+        cor = COR_SANGUE
+
+    embed = discord.Embed(title=f"[{icone}] **{titulo}**", color=cor)
+    embed.description = (
+        f"[{icone}] **Responsável:** {interaction.user.mention}\n\n"
+        f"[{icone}] **Permissão:** {interaction.user.mention}\n\n"
+        f"[{icone}] **Militar:** {membro.mention}\n\n"
+        f"[{icone}] **Motivo:** {motivo}\n\n"
+        f"[{icone}] **Novo Cargo:** {cargo_novo}\n\n"
+        f"[{icone}] **Data:** {datetime.datetime.now().strftime('%d/%m/%Y')}"
+    )
+    embed.set_footer(text=FOOTER)
+    await canal.send(embed=embed)
+    await interaction.followup.send(f"✅ Relatório de {acao} enviado.", ephemeral=True)
+
+@bot.tree.command(name="promover", description="[STAFF] Promove um militar")
+@is_staff()
+async def promover(interaction: discord.Interaction, membro: discord.Member, motivo: str = "Não especificado"):
+    await interaction.response.defer(ephemeral=True)
+    cargo_atual = obter_cargo_atual(membro)
+    if not cargo_atual:
+        return await interaction.followup.send("❌ Cargo não mapeado.", ephemeral=True)
+
+    idx = next((i for i, nome in enumerate(CARGOS_HIERARQUIA) if nome.lower() in cargo_atual.name.lower()), -1)
+    if idx == -1 or idx >= len(CARGOS_HIERARQUIA) - 1:
+        return await interaction.followup.send("❌ Já está no topo da hierarquia.", ephemeral=True)
+
+    novo_nome = CARGOS_HIERARQUIA[idx + 1]
+    cargo_novo = discord.utils.get(interaction.guild.roles, name=lambda n: novo_nome.lower() in n.lower())
+    
+    if not cargo_novo:
+        return await interaction.followup.send(f"❌ Cargo `{novo_nome}` não encontrado no servidor.", ephemeral=True)
+
+    try:
+        await membro.remove_roles(cargo_atual)
+        await membro.add_roles(cargo_novo)
+        await enviar_boletim(interaction, "promover", membro, motivo, cargo_novo.mention)
+    except Exception as e:
+        await interaction.followup.send(f"❌ Erro: {e}", ephemeral=True)
+
+@bot.tree.command(name="rebaixar", description="[STAFF] Rebaixa um militar")
+@is_staff()
+async def rebaixar(interaction: discord.Interaction, membro: discord.Member, motivo: str = "Não especificado"):
+    await interaction.response.defer(ephemeral=True)
+    cargo_atual = obter_cargo_atual(membro)
+    if not cargo_atual:
+        return await interaction.followup.send("❌ Cargo não mapeado.", ephemeral=True)
+
+    idx = next((i for i, nome in enumerate(CARGOS_HIERARQUIA) if nome.lower() in cargo_atual.name.lower()), -1)
+    if idx <= 0:
+        return await interaction.followup.send("❌ Já está no menor cargo.", ephemeral=True)
+
+    novo_nome = CARGOS_HIERARQUIA[idx - 1]
+    cargo_novo = discord.utils.get(interaction.guild.roles, name=lambda n: novo_nome.lower() in n.lower())
+    
+    if not cargo_novo:
+        return await interaction.followup.send(f"❌ Cargo `{novo_nome}` não encontrado.", ephemeral=True)
+
+    try:
+        await membro.remove_roles(cargo_atual)
+        await membro.add_roles(cargo_novo)
+        await enviar_boletim(interaction, "rebaixar", membro, motivo, cargo_novo.mention)
+    except Exception as e:
+        await interaction.followup.send(f"❌ Erro: {e}", ephemeral=True)
+
+
+# ==============================
+# ⚠️ SISTEMA DE ADVERTÊNCIA PROGRESSIVA
+# ==============================
+@bot.tree.command(name="advertir", description="[STAFF] Aplica advertência automática e registra o relatório")
+@is_staff()
+@app_commands.describe(membro="Militar a ser advertido", motivo="Motivo da advertência")
+async def advertir(interaction: discord.Interaction, membro: discord.Member, motivo: str):
+    await interaction.response.defer(ephemeral=True)
+
+    if membro.get_role(CARGO_ADV_3):
+        await interaction.followup.send("❌ Este membro já está na advertência máxima.", ephemeral=True)
+        return
+    elif membro.get_role(CARGO_ADV_2):
+        cargo_add = interaction.guild.get_role(CARGO_ADV_3)
+    elif membro.get_role(CARGO_ADV_1):
+        cargo_add = interaction.guild.get_role(CARGO_ADV_2)
+    else:
+        cargo_add = interaction.guild.get_role(CARGO_ADV_1)
+
+    if not cargo_add:
+        await interaction.followup.send("❌ Erro: ID do cargo de advertência não configurado.", ephemeral=True)
+        return
+
+    try:
+        await membro.add_roles(cargo_add, reason=f"Advertência por {interaction.user}")
+        
+        canal = interaction.guild.get_channel(CANAL_BOLETIM_ID)
+        if canal:
+            icone = "<:fer_1:1559996825837248523>"
+            data_hoje = datetime.datetime.now().strftime("%d/%m/%Y")
+            
+            texto_relatorio = (
+                f"[{icone}] **Relatório de Advertência!**\n\n"
+                f"[{icone}] **Responsável:** {interaction.user.mention}\n\n"
+                f"[{icone}] **Permissão:** {interaction.user.mention}\n\n"
+                f"[{icone}] **Advertido:** {membro.mention}\n\n"
+                f"[{icone}] **Motivo:** {motivo}\n\n"
+                f"[{icone}] **Data:** {data_hoje}\n\n"
+                f"[{icone}] **Comprovação:** Não precisa."
+            )
+            await canal.send(texto_relatorio)
+            
+        await interaction.followup.send(f"✅ Advertência aplicada com sucesso em {membro.mention}.", ephemeral=True)
+    
+    except Exception as e:
+        await interaction.followup.send(f"❌ Erro ao aplicar advertência: {e}", ephemeral=True)
 
 # ==============================
 # ERROS
