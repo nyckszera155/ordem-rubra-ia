@@ -2160,27 +2160,43 @@ async def rebaixar(interaction: discord.Interaction, membro: discord.Member, mot
     canal_pagamento="Canal onde o militar deverá pagar a punição",
     comprovacao="Ex: Não precisa, ou link do print/vídeo",
     data="Data da punição (ex: 06/12/2026). Deixe vazio para hoje.",
-    responsavel="Quem executou a punição", permissao="Quem autorizou a punição",
+    responsavel="Marque com @, cole o ID ou digite o nome de quem executou",
+    permissao="Marque com @, cole o ID ou digite o nome de quem autorizou",
 )
 async def punir(
-    interaction: discord.Interaction, alvo: str, motivo: str, tempo: str,
-    jjs: str, canal_pagamento: discord.TextChannel, comprovacao: str,
-    data: Optional[str] = None, responsavel: discord.Member = None, permissao: discord.Member = None,
+    interaction: discord.Interaction, 
+    alvo: str, 
+    motivo: str, 
+    tempo: str,
+    jjs: str, 
+    canal_pagamento: discord.TextChannel, 
+    comprovacao: str,
+    data: str,
+    responsavel: str, 
+    permissao: str,
 ):
     await interaction.response.defer(ephemeral=True)
     try:
-        if responsavel is None:
-            await interaction.followup.send("❌ Você esqueceu de marcar o `responsavel` ou a `permissao`.", ephemeral=True)
-            return
+        data_final = data if data and data.strip() else datetime.datetime.now().strftime("%d/%m/%Y")
 
-        data_final = data if data else datetime.datetime.now().strftime("%d/%m/%Y")
-
-        # Lógica inteligente para os JJ's
-        # Se o que você digitou tiver apenas números (ex: "3"), o bot adiciona o " JJ's"
-        # Se você já digitou o texto todo (ex: "**3 JJ's**"), o bot mantém do jeito que está.
         jjs_texto = jjs.strip()
         if jjs_texto.isdigit():
             jjs_texto = f"{jjs_texto} JJ's"
+
+        # Função para formatar o ID ou Menção
+        def formatar_usuario(texto):
+            texto = texto.strip()
+            # Se for um ID puro (só números)
+            if texto.isdigit():
+                return f"<@{texto}>"
+            # Se for uma menção já formatada
+            if texto.startswith("<@") and texto.endswith(">"):
+                return texto
+            # Se for um nome, deixa do jeito que tá
+            return texto
+
+        resp_formatado = formatar_usuario(responsavel)
+        perm_formatado = formatar_usuario(permissao)
 
         membro_alvo, cargo_alvo = None, None
         id_limpo = alvo.replace("<@", "").replace("&", "").replace(">", "").replace("!", "")
@@ -2202,8 +2218,8 @@ async def punir(
         
         texto_relatorio = (
             f"[{icone}] **Relatório de Punição!**\n\n"
-            f"[{icone}] **Responsável:** {responsavel.mention}\n\n"
-            f"[{icone}] **Permissão:** {permissao.mention}\n\n"
+            f"[{icone}] **Responsável:** {resp_formatado}\n\n"
+            f"[{icone}] **Permissão:** {perm_formatado}\n\n"
             f"[{icone}] **Punido:** {mencao_alvo}\n\n"
             f"[{icone}] **Motivo:** {motivo}\n\n"
             f"[{icone}] **Até quando deverá ser cumprida a punição:** {tempo}\n\n"
