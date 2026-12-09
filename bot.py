@@ -2156,14 +2156,15 @@ async def rebaixar(interaction: discord.Interaction, membro: discord.Member, mot
 @app_commands.describe(
     alvo="Militar (ID) ou Cargo (ID) a ser punido", motivo="Motivo da punição",
     tempo="Até quando deverá ser cumprida a punição (ex: Hoje às 00:00)",
-    jjs="Quantidade de JJ's", canal_pagamento="Canal onde o militar deverá pagar a punição",
+    jjs="Digite apenas o número (ex: 3) ou o texto completo (ex: **3 JJ's**)",
+    canal_pagamento="Canal onde o militar deverá pagar a punição",
     comprovacao="Ex: Não precisa, ou link do print/vídeo",
     data="Data da punição (ex: 06/12/2026). Deixe vazio para hoje.",
     responsavel="Quem executou a punição", permissao="Quem autorizou a punição",
 )
 async def punir(
     interaction: discord.Interaction, alvo: str, motivo: str, tempo: str,
-    jjs: int, canal_pagamento: discord.TextChannel, comprovacao: str,
+    jjs: str, canal_pagamento: discord.TextChannel, comprovacao: str,
     data: Optional[str] = None, responsavel: discord.Member = None, permissao: discord.Member = None,
 ):
     await interaction.response.defer(ephemeral=True)
@@ -2173,6 +2174,13 @@ async def punir(
             return
 
         data_final = data if data else datetime.datetime.now().strftime("%d/%m/%Y")
+
+        # Lógica inteligente para os JJ's
+        # Se o que você digitou tiver apenas números (ex: "3"), o bot adiciona o " JJ's"
+        # Se você já digitou o texto todo (ex: "**3 JJ's**"), o bot mantém do jeito que está.
+        jjs_texto = jjs.strip()
+        if jjs_texto.isdigit():
+            jjs_texto = f"{jjs_texto} JJ's"
 
         membro_alvo, cargo_alvo = None, None
         id_limpo = alvo.replace("<@", "").replace("&", "").replace(">", "").replace("!", "")
@@ -2199,7 +2207,7 @@ async def punir(
             f"[{icone}] **Punido:** {mencao_alvo}\n\n"
             f"[{icone}] **Motivo:** {motivo}\n\n"
             f"[{icone}] **Até quando deverá ser cumprida a punição:** {tempo}\n\n"
-            f"[{icone}] **Punição:** {jjs} JJ's\n\n"
+            f"[{icone}] **Punição:** {jjs_texto}\n\n"
             f"[{icone}] **Onde deverá pagar:** {canal_pagamento.mention}\n\n"
             f"[{icone}] **Data:** {data_final}\n\n"
             f"[{icone}] **Comprovação:** {comprovacao}"
