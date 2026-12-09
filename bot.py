@@ -61,20 +61,41 @@ def carregar_json(caminho: str, default=None):
     return default if default is not None else {}
 
 # ==============================
-# NÚMEROS POR EXTENSO
+# NÚMEROS POR EXTENSO (INFINITO)
 # ==============================
-NUMEROS_JJ = [
-    "UM", "DOIS", "TRÊS", "QUATRO", "CINCO",
-    "SEIS", "SETE", "OITO", "NOVE", "DEZ",
-    "ONZE", "DOZE", "TREZE", "QUATORZE", "QUINZE",
-    "DEZESSEIS", "DEZESSETE", "DEZOITO", "DEZENOVE", "VINTE",
-    "VINTE E UM", "VINTE E DOIS", "VINTE E TRÊS", "VINTE E QUATRO", "VINTE E CINCO",
-    "VINTE E SEIS", "VINTE E SETE", "VINTE E OITO", "VINTE E NOVE", "TRINTA",
-    "TRINTA E UM", "TRINTA E DOIS", "TRINTA E TRÊS", "TRINTA E QUATRO", "TRINTA E CINCO",
-    "TRINTA E SEIS", "TRINTA E SETE", "TRINTA E OITO", "TRINTA E NOVE", "QUARENTA",
-    "QUARENTA E UM", "QUARENTA E DOIS", "QUARENTA E TRÊS", "QUARENTA E QUATRO", "QUARENTA E CINCO",
-    "QUARENTA E SEIS", "QUARENTA E SETE", "QUARENTA E OITO", "QUARENTA E NOVE", "CINQUENTA",
-]
+def numero_por_extenso(n):
+    unidades = ["", "UM", "DOIS", "TRÊS", "QUATRO", "CINCO", "SEIS", "SETE", "OITO", "NOVE"]
+    especiais = ["DEZ", "ONZE", "DOZE", "TREZE", "QUATORZE", "QUINZE", "DEZESSEIS", "DEZESSETE", "DEZOITO", "DEZENOVE"]
+    dezenas = ["", "", "VINTE", "TRINTA", "QUARENTA", "CINQUENTA", "SESSENTA", "SETENTA", "OITENTA", "NOVENTA"]
+    centenas = ["", "CENTO", "DUZENTOS", "TREZENTOS", "QUATROCENTOS", "QUINHENTOS", "SEISCENTOS", "SETECENTOS", "OITOCENTOS", "NOVECENTOS"]
+
+    if n == 0: return "ZERO"
+    if n == 100: return "CEM"
+
+    partes = []
+    if n >= 1000:
+        milhares = n // 1000
+        if milhares == 1:
+            partes.append("MIL")
+        else:
+            partes.append(f"{numero_por_extenso(milhares)} MIL")
+        n %= 1000
+
+    if n >= 100:
+        partes.append(centenas[n // 100])
+        n %= 100
+
+    if n >= 10 and n <= 19:
+        partes.append(especiais[n - 10])
+        n = 0
+    elif n >= 20:
+        partes.append(dezenas[n // 10])
+        n %= 10
+
+    if n > 0:
+        partes.append(unidades[n])
+
+    return " E ".join(partes)
 
 # ==============================
 # 🏋️ SISTEMA DE JJ'S
@@ -124,14 +145,6 @@ class JJSistema:
             return
 
         total_jjs = int(match_jjs.group(1))
-        if total_jjs > len(NUMEROS_JJ):
-            try:
-                await message.channel.send(
-                    f"⚠️ O relatório pediu **{total_jjs} JJ's**, mas o máximo é **{len(NUMEROS_JJ)}**. Truncando."
-                )
-            except Exception:
-                pass
-            total_jjs = len(NUMEROS_JJ)
 
         guild = message.guild
         membros_alvo = []
@@ -199,7 +212,7 @@ class JJSistema:
                 "atual": 0
             }
 
-            proximo = NUMEROS_JJ[0]
+            proximo = numero_por_extenso(1)
             embed = discord.Embed(
                 title="🏋️ Painel de Punição — Jumping Jacks",
                 description=(
@@ -209,7 +222,7 @@ class JJSistema:
                     f"▶️ **Comece por:** `{proximo}!`\n\n"
                     f"⚠️ **Atenção:**\n"
                     f"• Os números devem estar em **ordem correta** (UM!, DOIS!, TRÊS!...)\n"
-                    f"• Formato obrigatório: **MAIÚSCULO + !** (Ex: `UM!`, `DOIS!`, `TRÊS!`)\n"
+                    f"• Formato obrigatório: **MAIÚSCULO + !**\n"
                     f"• Errar o número ou a ordem fará sua mensagem ser apagada!"
                 ),
                 color=COR_SANGUE
@@ -243,9 +256,7 @@ class JJSistema:
         texto_sem_exclamacao = texto.rstrip("!")
 
         indice_esperado = sessao["atual"]
-        if indice_esperado >= len(NUMEROS_JJ):
-            return
-        numero_esperado = NUMEROS_JJ[indice_esperado]
+        numero_esperado = numero_por_extenso(indice_esperado + 1)
 
         formato_ok = bool(padrao_valido.match(texto))
         numero_ok = texto_sem_exclamacao.upper() == numero_esperado.upper()
@@ -256,7 +267,7 @@ class JJSistema:
             except Exception:
                 pass
 
-            proximo = NUMEROS_JJ[indice_esperado]
+            proximo = numero_esperado
             view = JJView(sessao["total"], user_id, proximo)
 
             if not formato_ok:
@@ -286,7 +297,7 @@ class JJSistema:
         restantes = sessao["total"] - sessao["atual"]
 
         if restantes > 0:
-            proximo = NUMEROS_JJ[sessao["atual"]]
+            proximo = numero_por_extenso(sessao["atual"] + 1)
             await message.channel.send(
                 f"✅ (`{sessao['atual']}/{sessao['total']}`) Restam {restantes} JJ's. Próximo: `{proximo}!`",
                 delete_after=5
