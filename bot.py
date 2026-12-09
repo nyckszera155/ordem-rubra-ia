@@ -146,7 +146,10 @@ class JJSistema:
         if not linha_punido:
             return
 
-        match_mencao = re.search(r"<@&?(\d+)>", linha_punido)
+        # A MÁGICA ESTÁ AQUI: Remove os asteriscos e espaços extras antes de procurar
+        linha_limpa = linha_punido.replace("*", "").strip()
+
+        match_mencao = re.search(r"<@&?(\d+)>", linha_limpa)
         if match_mencao:
             alvo_id = int(match_mencao.group(1))
             membro = guild.get_member(alvo_id)
@@ -158,7 +161,8 @@ class JJSistema:
                     membros_alvo = role.members
 
         if not membros_alvo:
-            texto_punido = re.split(r"Punido\s*:", linha_punido, flags=re.IGNORECASE)[-1].strip()
+            # Pega apenas a parte do nome após o "Punido:"
+            texto_punido = re.split(r"Punido\s*:", linha_limpa, flags=re.IGNORECASE)[-1].strip()
             nome_procurado = texto_punido.replace("@", "").strip()
             if nome_procurado:
                 for m in guild.members:
