@@ -2222,39 +2222,25 @@ def obter_cargo_atual(membro: discord.Member):
                 return cargo
     return None
 
-async def enviar_boletim(interaction: discord.Interaction, acao: str, membro: discord.Member, motivo: str, cargo_novo: str = None):
+async def enviar_boletim(interaction: discord.Interaction, titulo: str, cor: discord.Color, texto: str):
     canal = interaction.guild.get_channel(CANAL_BOLETIM_ID)
     if not canal:
-        return
-
-    icone = "<:fer_1:1559996825837248523>"
-    
-    if acao == "promover":
-        titulo = "Relatório de Promoção!"
-        cor = discord.Color.green()
-    elif acao == "rebaixar":
-        titulo = "Relatório de Rebaixamento!"
-        cor = discord.Color.orange()
-    else:
-        titulo = "Relatório de Advertência!"
-        cor = COR_SANGUE
-
-    embed = discord.Embed(title=f"[{icone}] **{titulo}**", color=cor)
-    embed.description = (
-        f"[{icone}] **Responsável:** {interaction.user.mention}\n\n"
-        f"[{icone}] **Permissão:** {interaction.user.mention}\n\n"
-        f"[{icone}] **Militar:** {membro.mention}\n\n"
-        f"[{icone}] **Motivo:** {motivo}\n\n"
-        f"[{icone}] **Novo Cargo:** {cargo_novo}\n\n"
-        f"[{icone}] **Data:** {datetime.datetime.now().strftime('%d/%m/%Y')}"
-    )
+        return False
+    embed = discord.Embed(title=f"<:fer_1:1559996825837248523> **{titulo}**", color=cor, description=texto)
     embed.set_footer(text=FOOTER)
     await canal.send(embed=embed)
-    await interaction.followup.send(f"✅ Relatório de {acao} enviado.", ephemeral=True)
+    return True
 
+# --- Comando /promover ---
 @bot.tree.command(name="promover", description="[STAFF] Promove um militar")
 @is_staff()
-async def promover(interaction: discord.Interaction, membro: discord.Member, motivo: str = "Não especificado"):
+@app_commands.describe(
+    membro="Militar a ser promovido", 
+    motivo="Motivo da promoção",
+    responsavel="Quem executou a promoção",
+    permissao="Quem autorizou a promoção"
+)
+async def promover(interaction: discord.Interaction, membro: discord.Member, motivo: str, responsavel: discord.Member, permissao: discord.Member):
     await interaction.response.defer(ephemeral=True)
     cargo_atual = obter_cargo_atual(membro)
     if not cargo_atual:
@@ -2268,18 +2254,37 @@ async def promover(interaction: discord.Interaction, membro: discord.Member, mot
     cargo_novo = discord.utils.get(interaction.guild.roles, name=lambda n: novo_nome.lower() in n.lower())
     
     if not cargo_novo:
-        return await interaction.followup.send(f"❌ Cargo `{novo_nome}` não encontrado no servidor.", ephemeral=True)
+        return await interaction.followup.send(f"❌ Cargo `{novo_nome}` não encontrado.", ephemeral=True)
 
     try:
         await membro.remove_roles(cargo_atual)
         await membro.add_roles(cargo_novo)
-        await enviar_boletim(interaction, "promover", membro, motivo, cargo_novo.mention)
+        
+        icone = "<:fer_1:1559996825837248523>"
+        texto = (
+            f"[{icone}] **Relatório de Promoção!**\n\n"
+            f"[{icone}] **Responsável:** {responsavel.mention}\n\n"
+            f"[{icone}] **Permissão:** {permissao.mention}\n\n"
+            f"[{icone}] **Militar:** {membro.mention}\n\n"
+            f"[{icone}] **Novo Cargo:** {cargo_novo.mention}\n\n"
+            f"[{icone}] **Motivo:** {motivo}\n\n"
+            f"[{icone}] **Data:** {datetime.datetime.now().strftime('%d/%m/%Y')}"
+        )
+        await enviar_boletim(interaction, "Relatório de Promoção!", discord.Color.green(), texto)
+        await interaction.followup.send(f"✅ {membro.mention} promovido(a) com sucesso para {cargo_novo.name}.", ephemeral=True)
     except Exception as e:
-        await interaction.followup.send(f"❌ Erro: {e}", ephemeral=True)
+        await interaction.followup.send(f"❌ Erro ao promover: {e}", ephemeral=True)
 
-@bot.tree.command(name="rebaixar", description="[STAFF] Rebaixa um militar")
+# --- Comando /rebaixar ---
+@bot.tree.command(name="rebaixar", description="[STAFF] Rebaixa um militar na hierarquia")
 @is_staff()
-async def rebaixar(interaction: discord.Interaction, membro: discord.Member, motivo: str = "Não especificado"):
+@app_commands.describe(
+    membro="Militar a ser rebaixado", 
+    motivo="Motivo do rebaixamento",
+    responsavel="Quem executou o rebaixamento",
+    permissao="Quem autorizou o rebaixamento"
+)
+async def rebaixar(interaction: discord.Interaction, membro: discord.Member, motivo: str, responsavel: discord.Member, permissao: discord.Member):
     await interaction.response.defer(ephemeral=True)
     cargo_atual = obter_cargo_atual(membro)
     if not cargo_atual:
@@ -2298,9 +2303,71 @@ async def rebaixar(interaction: discord.Interaction, membro: discord.Member, mot
     try:
         await membro.remove_roles(cargo_atual)
         await membro.add_roles(cargo_novo)
-        await enviar_boletim(interaction, "rebaixar", membro, motivo, cargo_novo.mention)
+        
+        icone = "<:fer_1:1559996825837248523>"
+        texto = (
+            f"[{icone}] **Relatório de Rebaixamento!**\n\n"
+            f"[{icone}] **Responsável:** {responsavel.mention}\n\n"
+            f"[{icone}] **Permissão:** {permissao.mention}\n\n"
+            f"[{icone}] **Militar:** {membro.mention}\n\n"
+            f"[{icone}] **Novo Cargo:** {cargo_novo.mention}\n\n"
+            f"[{icone}] **Motivo:** {motivo}\n\n"
+            f"[{icone}] **Data:** {datetime.datetime.now().strftime('%d/%m/%Y')}"
+        )
+        await enviar_boletim(interaction, "Relatório de Rebaixamento!", discord.Color.orange(), texto)
+        await interaction.followup.send(f"✅ {membro.mention} rebaixado(a) com sucesso para {cargo_novo.name}.", ephemeral=True)
     except Exception as e:
-        await interaction.followup.send(f"❌ Erro: {e}", ephemeral=True)
+        await interaction.followup.send(f"❌ Erro ao rebaixar: {e}", ephemeral=True)
+
+
+# ==============================
+# 🪖 SISTEMA DE PUNIÇÃO (JJ's)
+# ==============================
+@bot.tree.command(name="punir", description="[STAFF] Registra uma punição de JJ's")
+@is_staff()
+@app_commands.describe(
+    membro="Militar a ser punido", 
+    motivo="Motivo da punição",
+    tempo="Até quando deverá ser cumprida a punição (ex: Hoje às 00:00)",
+    jjs="Quantidade de JJ's",
+    canal_pagamento="Canal onde deverá pagar a punição",
+    responsavel="Quem executou a punição",
+    permissao="Quem autorizou a punição"
+)
+async def punir(
+    interaction: discord.Interaction, 
+    membro: discord.Member, 
+    motivo: str, 
+    tempo: str, 
+    jjs: int, 
+    canal_pagamento: discord.TextChannel,
+    responsavel: discord.Member, 
+    permissao: discord.Member
+):
+    await interaction.response.defer(ephemeral=True)
+
+    try:
+        icone = "<:fer_1:1559996825837248523>"
+        data_hoje = datetime.datetime.now().strftime("%d/%m/%Y")
+        
+        texto_relatorio = (
+            f"[{icone}] **Relatório de Punição!**\n\n"
+            f"[{icone}] **Responsável:** {responsavel.mention}\n\n"
+            f"[{icone}] **Permissão:** {permissao.mention}\n\n"
+            f"[{icone}] **Punido:** {membro.mention}\n\n"
+            f"[{icone}] **Motivo:** {motivo}\n\n"
+            f"[{icone}] **Até quando deverá ser cumprida a punição:** {tempo}\n\n"
+            f"[{icone}] **Punição:** {jjs} JJ's\n\n"
+            f"[{icone}] **Onde deverá pagar:** {canal_pagamento.mention}\n\n"
+            f"[{icone}] **Data:** {data_hoje}\n\n"
+            f"[{icone}] **Comprovação:** Não precisa."
+        )
+        
+        await enviar_boletim(interaction, "Relatório de Punição!", COR_SANGUE, texto_relatorio)
+        
+        await interaction.followup.send(f"✅ Punição registrada com sucesso no boletim.", ephemeral=True)
+    except Exception as e:
+        await interaction.followup.send(f"❌ Erro ao registrar punição: {e}", ephemeral=True)
 
 
 # ==============================
@@ -2308,8 +2375,13 @@ async def rebaixar(interaction: discord.Interaction, membro: discord.Member, mot
 # ==============================
 @bot.tree.command(name="advertir", description="[STAFF] Aplica advertência automática e registra o relatório")
 @is_staff()
-@app_commands.describe(membro="Militar a ser advertido", motivo="Motivo da advertência")
-async def advertir(interaction: discord.Interaction, membro: discord.Member, motivo: str):
+@app_commands.describe(
+    membro="Militar a ser advertido", 
+    motivo="Motivo da advertência",
+    responsavel="Quem executou a advertência",
+    permissao="Quem autorizou a advertência"
+)
+async def advertir(interaction: discord.Interaction, membro: discord.Member, motivo: str, responsavel: discord.Member, permissao: discord.Member):
     await interaction.response.defer(ephemeral=True)
 
     if membro.get_role(CARGO_ADV_3):
@@ -2329,22 +2401,20 @@ async def advertir(interaction: discord.Interaction, membro: discord.Member, mot
     try:
         await membro.add_roles(cargo_add, reason=f"Advertência por {interaction.user}")
         
-        canal = interaction.guild.get_channel(CANAL_BOLETIM_ID)
-        if canal:
-            icone = "<:fer_1:1559996825837248523>"
-            data_hoje = datetime.datetime.now().strftime("%d/%m/%Y")
-            
-            texto_relatorio = (
-                f"[{icone}] **Relatório de Advertência!**\n\n"
-                f"[{icone}] **Responsável:** {interaction.user.mention}\n\n"
-                f"[{icone}] **Permissão:** {interaction.user.mention}\n\n"
-                f"[{icone}] **Advertido:** {membro.mention}\n\n"
-                f"[{icone}] **Motivo:** {motivo}\n\n"
-                f"[{icone}] **Data:** {data_hoje}\n\n"
-                f"[{icone}] **Comprovação:** Não precisa."
-            )
-            await canal.send(texto_relatorio)
-            
+        icone = "<:fer_1:1559996825837248523>"
+        data_hoje = datetime.datetime.now().strftime("%d/%m/%Y")
+        
+        texto_relatorio = (
+            f"[{icone}] **Relatório de Advertência!**\n\n"
+            f"[{icone}] **Responsável:** {responsavel.mention}\n\n"
+            f"[{icone}] **Permissão:** {permissao.mention}\n\n"
+            f"[{icone}] **Advertido:** {membro.mention}\n\n"
+            f"[{icone}] **Motivo:** {motivo}\n\n"
+            f"[{icone}] **Data:** {data_hoje}\n\n"
+            f"[{icone}] **Comprovação:** Não precisa."
+        )
+        
+        await enviar_boletim(interaction, "Relatório de Advertência!", COR_SANGUE, texto_relatorio)
         await interaction.followup.send(f"✅ Advertência aplicada com sucesso em {membro.mention}.", ephemeral=True)
     
     except Exception as e:
