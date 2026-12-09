@@ -2157,14 +2157,23 @@ async def rebaixar(interaction: discord.Interaction, membro: discord.Member, mot
     alvo="Militar (ID) ou Cargo (ID) a ser punido", motivo="Motivo da punição",
     tempo="Até quando deverá ser cumprida a punição (ex: Hoje às 00:00)",
     jjs="Quantidade de JJ's", canal_pagamento="Canal onde o militar deverá pagar a punição",
+    comprovacao="Ex: Não precisa, ou link do print/vídeo",
+    data="Data da punição (ex: 06/12/2026). Deixe vazio para hoje.",
     responsavel="Quem executou a punição", permissao="Quem autorizou a punição",
 )
 async def punir(
     interaction: discord.Interaction, alvo: str, motivo: str, tempo: str,
-    jjs: int, canal_pagamento: discord.TextChannel, responsavel: discord.Member, permissao: discord.Member,
+    jjs: int, canal_pagamento: discord.TextChannel, comprovacao: str,
+    data: Optional[str] = None, responsavel: discord.Member = None, permissao: discord.Member = None,
 ):
     await interaction.response.defer(ephemeral=True)
     try:
+        if responsavel is None:
+            await interaction.followup.send("❌ Você esqueceu de marcar o `responsavel` ou a `permissao`.", ephemeral=True)
+            return
+
+        data_final = data if data else datetime.datetime.now().strftime("%d/%m/%Y")
+
         membro_alvo, cargo_alvo = None, None
         id_limpo = alvo.replace("<@", "").replace("&", "").replace(">", "").replace("!", "")
         if id_limpo.isdigit():
@@ -2182,7 +2191,6 @@ async def punir(
 
         mencao_alvo = membro_alvo.mention if membro_alvo else cargo_alvo.mention
         icone = "<:fer_1:1559996825837248523>"
-        data_hoje = datetime.datetime.now().strftime("%d/%m/%Y")
         
         texto_relatorio = (
             f"[{icone}] **Relatório de Punição!**\n\n"
@@ -2193,8 +2201,8 @@ async def punir(
             f"[{icone}] **Até quando deverá ser cumprida a punição:** {tempo}\n\n"
             f"[{icone}] **Punição:** {jjs} JJ's\n\n"
             f"[{icone}] **Onde deverá pagar:** {canal_pagamento.mention}\n\n"
-            f"[{icone}] **Data:** {data_hoje}\n\n"
-            f"[{icone}] **Comprovação:** Não precisa."
+            f"[{icone}] **Data:** {data_final}\n\n"
+            f"[{icone}] **Comprovação:** {comprovacao}"
         )
         
         ok = await enviar_boletim(interaction, CANAL_PUNICAO_ID, texto_relatorio)
