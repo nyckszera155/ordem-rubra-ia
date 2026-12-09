@@ -2154,14 +2154,13 @@ async def rebaixar(interaction: discord.Interaction, membro: discord.Member, mot
 @bot.tree.command(name="punir", description="[STAFF] Registra uma punição de JJ's")
 @is_staff()
 @app_commands.describe(
-    alvo="Militar, Cargo ou Texto (ex: @65.ta)", motivo="Motivo da punição",
-    tempo="Até quando deverá ser cumprida a punição (ex: Hoje às 00:00)",
-    jjs="Digite apenas o número (ex: 3) ou o texto completo (ex: **3 JJ's**)",
-    canal_pagamento="Cole o ID, marque o #canal ou digite o nome (aceita **texto**)",
-    comprovacao="Ex: Não precisa, ou link do print/vídeo",
-    data="Data da punição (ex: 06/12/2026). Deixe vazio para hoje.",
-    responsavel="Marque com @, cole o ID ou digite o nome de quem executou",
-    permissao="Marque com @, cole o ID ou digite o nome de quem autorizou",
+    alvo="Militar, Cargo ou Texto", motivo="Motivo da punição",
+    tempo="Até quando deverá ser cumprida a punição",
+    jjs="Quantidade de JJ's",
+    canal_pagamento="Canal onde deverá pagar",
+    comprovacao="Ex: Não precisa",
+    data="Data da punição",
+    responsavel="Quem executou a punição", permissao="Quem autorizou a punição",
 )
 async def punir(
     interaction: discord.Interaction, 
@@ -2169,7 +2168,7 @@ async def punir(
     motivo: str, 
     tempo: str,
     jjs: str, 
-    canal_pagamento: str, # <-- MUDOU PARA TEXTO AQUI
+    canal_pagamento: str,
     comprovacao: str,
     data: str,
     responsavel: str, 
@@ -2179,6 +2178,7 @@ async def punir(
     try:
         data_final = data if data and data.strip() else datetime.datetime.now().strftime("%d/%m/%Y")
 
+        # Lógica inteligente para os JJ's
         jjs_texto = jjs.strip()
         if jjs_texto.isdigit():
             jjs_texto = f"{jjs_texto} JJ's"
@@ -2194,19 +2194,16 @@ async def punir(
 
         # Função para formatar o Canal
         def formatar_canal(texto):
-            # Remove os asteriscos que o Discord coloca ou você digita
             texto_limpo = texto.replace("*", "").replace("#", "").strip()
-            # Se for um ID numérico, formata como menção de canal <#ID>
             if texto_limpo.isdigit():
                 return f"<#{texto_limpo}>"
-            # Se for o nome, deixa do jeito que tá (com o # se você digitou)
             return texto
 
         resp_formatado = formatar_usuario(responsavel)
         perm_formatado = formatar_usuario(permissao)
         canal_formatado = formatar_canal(canal_pagamento)
 
-        # Lógica do alvo (aceita membro, cargo ou texto solto)
+        # Lógica do alvo
         mencao_alvo = alvo
         id_limpo = alvo.replace("<@", "").replace("&", "").replace(">", "").replace("!", "").strip()
         
@@ -2218,21 +2215,21 @@ async def punir(
                 cargo_alvo = interaction.guild.get_role(int(id_limpo))
                 if cargo_alvo:
                     mencao_alvo = cargo_alvo.mention
-        # Se não for ID, apenas mantém o texto que você digitou (ex: ** @65.ta **)
         
         icone = "<:fer_1:1559996825837248523>"
         
+        # --- TEXTO EXATAMENTE IGUAL AO SEU MODELO ---
         texto_relatorio = (
             f"[{icone}] **Relatório de Punição!**\n\n"
-            f"[{icone}] **Responsável:** {resp_formatado}\n\n"
-            f"[{icone}] **Permissão:** {perm_formatado}\n\n"
-            f"[{icone}] **Punido:** {mencao_alvo}\n\n"
-            f"[{icone}] **Motivo:** {motivo}\n\n"
-            f"[{icone}] **Até quando deverá ser cumprida a punição:** {tempo}\n\n"
-            f"[{icone}] **Punição:** {jjs_texto}\n\n"
-            f"[{icone}] **Onde deverá pagar:** {canal_formatado}\n\n"
-            f"[{icone}] **Data:** {data_final}\n\n"
-            f"[{icone}] **Comprovação:** {comprovacao}"
+            f"[{icone}] **Responsável: {resp_formatado} **\n\n"
+            f"[{icone}] **Permissão: {perm_formatado} **\n\n"
+            f"[{icone}] **Punido: {mencao_alvo} **\n\n"
+            f"[{icone}] **Motivo: {motivo} **\n\n"
+            f"[{icone}] **Até quando deverá ser cumprida a punição: {tempo}**\n\n"
+            f"**[ {icone}] Punição: {jjs_texto}**\n\n"
+            f"[{icone}] **Onde deverá pagar: {canal_formatado}   **\n\n"
+            f"[{icone}] **Data: {data_final}**\n\n"
+            f"[{icone}] **Comprovação: {comprovacao}.**"
         )
         
         ok = await enviar_boletim(interaction, CANAL_PUNICAO_ID, texto_relatorio)
