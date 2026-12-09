@@ -114,7 +114,6 @@ class JJView(discord.ui.View):
 class JJSistema:
     @staticmethod
     async def processar_relatorio(message: discord.Message):
-        # Lê o canal de punição (quadrinho da vergonha)
         if message.channel.id != CANAL_PUNICAO_ID:
             return
 
@@ -2157,12 +2156,12 @@ async def rebaixar(interaction: discord.Interaction, membro: discord.Member, mot
 @app_commands.describe(
     alvo="Militar (ID) ou Cargo (ID) a ser punido", motivo="Motivo da punição",
     tempo="Até quando deverá ser cumprida a punição (ex: Hoje às 00:00)",
-    jjs="Quantidade de JJ's", responsavel="Quem executou a punição",
-    permissao="Quem autorizou a punição",
+    jjs="Quantidade de JJ's", canal_pagamento="Canal onde o militar deverá pagar a punição",
+    responsavel="Quem executou a punição", permissao="Quem autorizou a punição",
 )
 async def punir(
     interaction: discord.Interaction, alvo: str, motivo: str, tempo: str,
-    jjs: int, responsavel: discord.Member, permissao: discord.Member,
+    jjs: int, canal_pagamento: discord.TextChannel, responsavel: discord.Member, permissao: discord.Member,
 ):
     await interaction.response.defer(ephemeral=True)
     try:
@@ -2193,11 +2192,11 @@ async def punir(
             f"[{icone}] **Motivo:** {motivo}\n\n"
             f"[{icone}] **Até quando deverá ser cumprida a punição:** {tempo}\n\n"
             f"[{icone}] **Punição:** {jjs} JJ's\n\n"
+            f"[{icone}] **Onde deverá pagar:** {canal_pagamento.mention}\n\n"
             f"[{icone}] **Data:** {data_hoje}\n\n"
             f"[{icone}] **Comprovação:** Não precisa."
         )
         
-        # Envia para o canal de PUNIÇÃO
         ok = await enviar_boletim(interaction, CANAL_PUNICAO_ID, texto_relatorio)
         if not ok:
             await interaction.followup.send(f"⚠️ Canal de punição (`{CANAL_PUNICAO_ID}`) não encontrado.", ephemeral=True)
@@ -2249,7 +2248,6 @@ async def advertir(interaction: discord.Interaction, membro: discord.Member, mot
             f"[{icone}] **Comprovação:** Não precisa."
         )
         
-        # Envia para o canal de ADVERTÊNCIA
         ok = await enviar_boletim(interaction, CANAL_ADVERTENCIA_ID, texto_relatorio)
         if not ok:
             await interaction.followup.send(f"⚠️ Canal de advertência (`{CANAL_ADVERTENCIA_ID}`) não encontrado.", ephemeral=True)
