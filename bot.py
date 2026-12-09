@@ -146,7 +146,7 @@ class JJSistema:
         if not linha_punido:
             return
 
-        # A MÁGICA ESTÁ AQUI: Remove os asteriscos e espaços extras antes de procurar
+        # Limpa asteriscos e espaços extras antes de procurar a menção
         linha_limpa = linha_punido.replace("*", "").strip()
 
         match_mencao = re.search(r"<@&?(\d+)>", linha_limpa)
@@ -161,7 +161,6 @@ class JJSistema:
                     membros_alvo = role.members
 
         if not membros_alvo:
-            # Pega apenas a parte do nome após o "Punido:"
             texto_punido = re.split(r"Punido\s*:", linha_limpa, flags=re.IGNORECASE)[-1].strip()
             nome_procurado = texto_punido.replace("@", "").strip()
             if nome_procurado:
@@ -928,8 +927,14 @@ async def on_ready():
 
 @bot.event
 async def on_message(message: discord.Message):
+    # Se for bot, processa comandos mas permite ler relatório no canal de punição
     if message.author.bot:
         await bot.process_commands(message)
+        if message.channel.id == CANAL_PUNICAO_ID:
+            try:
+                await JJSistema.processar_relatorio(message)
+            except Exception as e:
+                print(f"[on_message/JJ-bot] erro: {e}")
         return
 
     await bot.process_commands(message)
