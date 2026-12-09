@@ -25,6 +25,7 @@ ARQUIVO_ECONOMIA = "economia.json"
 ARQUIVO_CASAMENTOS = "casamentos.json"
 ARQUIVO_DAILY = "daily.json"
 ARQUIVO_AUTOROLE = "autorole.json"
+ARQUIVO_APOSTA_BONUS = "aposta_bonus.json"
 
 FOOTER = "Configurado por Baby (nyck)"
 COR_SANGUE = discord.Color.from_rgb(180, 0, 0)
@@ -34,10 +35,27 @@ CARGO_CANDIDATO_ID = 1518334879715168348
 
 CANAL_BOLETIM_ID = 1561741605747036313 
 
-# IDs dos cargos de advertência
 CARGO_ADV_1 = 1561742131725344778  # Mute 1 hora
 CARGO_ADV_2 = 1561742285224411268  # Mute 1 dia
 CARGO_ADV_3 = 1561742343307268268  # Mute 3 dias
+
+# ==============================
+# UTILS DE JSON ATÔMICO
+# ==============================
+def salvar_json_atomico(caminho: str, dados):
+    tmp = caminho + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(dados, f, indent=2, ensure_ascii=False)
+    os.replace(tmp, caminho)
+
+def carregar_json(caminho: str, default=None):
+    if os.path.exists(caminho):
+        try:
+            with open(caminho, "r", encoding="utf-8") as f:
+                return json.load(f)
+        except Exception as e:
+            print(f"[json] erro ao ler {caminho}: {e}")
+    return default if default is not None else {}
 
 # ==============================
 # NÚMEROS POR EXTENSO
@@ -67,6 +85,10 @@ class JJView(discord.ui.View):
         self.user_id = user_id
         self.proximo = proximo
 
+    async def on_timeout(self):
+        for item in self.children:
+            item.disabled = True
+
     @discord.ui.select(
         placeholder="Selecione o formato correto do JJ...",
         options=[
@@ -93,7 +115,7 @@ class JJView(discord.ui.View):
 class JJSistema:
     @staticmethod
     async def processar_relatorio(message: discord.Message):
-        if message.channel.id != 1560019587691581501:
+        if message.channel.id != CANAL_BOLETIM_ID:
             return
 
         conteudo = message.content
@@ -104,6 +126,13 @@ class JJSistema:
 
         total_jjs = int(match_jjs.group(1))
         if total_jjs > len(NUMEROS_JJ):
+            try:
+                await message.channel.send(
+                    f"⚠️ O relatório pediu **{total_jjs} JJ's**, mas o máximo é **{len(NUMEROS_JJ)}**. "
+                    f"Truncando."
+                )
+            except Exception:
+                pass
             total_jjs = len(NUMEROS_JJ)
 
         guild = message.guild
@@ -286,19 +315,11 @@ class JJSistema:
 # ==============================
 # 💰 FUNÇÕES DE ECONOMIA
 # ==============================
-def carregar_economia():
-    if os.path.exists(ARQUIVO_ECONOMIA):
-        with open(ARQUIVO_ECONOMIA, "r", encoding="utf-8") as f:
-            return json.load(f)
-    return {}
-
-def salvar_economia(dados):
-    with open(ARQUIVO_ECONOMIA, "w", encoding="utf-8") as f:
-        json.dump(dados, f, indent=2, ensure_ascii=False)
+def carregar_economia(): return carregar_json(ARQUIVO_ECONOMIA)
+def salvar_economia(dados): salvar_json_atomico(ARQUIVO_ECONOMIA, dados)
 
 def get_saldo(user_id: int) -> int:
-    dados = carregar_economia()
-    return dados.get(str(user_id), 0)
+    return carregar_economia().get(str(user_id), 0)
 
 def set_saldo(user_id: int, valor: int):
     dados = carregar_economia()
@@ -308,38 +329,20 @@ def set_saldo(user_id: int, valor: int):
 def add_saldo(user_id: int, valor: int):
     set_saldo(user_id, get_saldo(user_id) + valor)
 
-def carregar_casamentos():
-    if os.path.exists(ARQUIVO_CASAMENTOS):
-        with open(ARQUIVO_CASAMENTOS, "r", encoding="utf-8") as f:
-            return json.load(f)
-    return {}
+def carregar_casamentos(): return carregar_json(ARQUIVO_CASAMENTOS)
+def salvar_casamentos(dados): salvar_json_atomico(ARQUIVO_CASAMENTOS, dados)
 
-def salvar_casamentos(dados):
-    with open(ARQUIVO_CASAMENTOS, "w", encoding="utf-8") as f:
-        json.dump(dados, f, indent=2, ensure_ascii=False)
+def carregar_daily(): return carregar_json(ARQUIVO_DAILY)
+def salvar_daily(dados): salvar_json_atomico(ARQUIVO_DAILY, dados)
 
-def carregar_daily():
-    if os.path.exists(ARQUIVO_DAILY):
-        with open(ARQUIVO_DAILY, "r", encoding="utf-8") as f:
-            return json.load(f)
-    return {}
-
-def salvar_daily(dados):
-    with open(ARQUIVO_DAILY, "w", encoding="utf-8") as f:
-        json.dump(dados, f, indent=2, ensure_ascii=False)
+def carregar_aposta_bonus(): return carregar_json(ARQUIVO_APOSTA_BONUS)
+def salvar_aposta_bonus(dados): salvar_json_atomico(ARQUIVO_APOSTA_BONUS, dados)
 
 # ==============================
 # 🏷️ AUTOROLE — CANDIDATO
 # ==============================
-def carregar_autorole():
-    if os.path.exists(ARQUIVO_AUTOROLE):
-        with open(ARQUIVO_AUTOROLE, "r", encoding="utf-8") as f:
-            return json.load(f)
-    return {}
-
-def salvar_autorole(dados):
-    with open(ARQUIVO_AUTOROLE, "w", encoding="utf-8") as f:
-        json.dump(dados, f, indent=2, ensure_ascii=False)
+def carregar_autorole(): return carregar_json(ARQUIVO_AUTOROLE)
+def salvar_autorole(dados): salvar_json_atomico(ARQUIVO_AUTOROLE, dados)
 
 def tem_cargo_maior_que(guild: discord.Guild, cargo_alvo_id: int, membro: discord.Member) -> bool:
     alvo = guild.get_role(cargo_alvo_id)
@@ -679,9 +682,7 @@ VEDACAO_DADOS = {
 
 def embed_info(titulo: str, descricao: str, cor: discord.Color = COR_SANGUE):
     embed = discord.Embed(
-        title=titulo,
-        description=descricao,
-        color=COR_SANGUE,
+        title=titulo, description=descricao, color=COR_SANGUE,
         timestamp=datetime.datetime.now(datetime.timezone.utc),
     )
     embed.set_footer(text=FOOTER)
@@ -690,28 +691,14 @@ def embed_info(titulo: str, descricao: str, cor: discord.Color = COR_SANGUE):
 # ==============================
 # SISTEMA DE WARNINGS
 # ==============================
-def carregar_warnings():
-    if os.path.exists(ARQUIVO_WARN):
-        with open(ARQUIVO_WARN, "r", encoding="utf-8") as f:
-            return json.load(f)
-    return {}
-
-def salvar_warnings(dados):
-    with open(ARQUIVO_WARN, "w", encoding="utf-8") as f:
-        json.dump(dados, f, indent=2, ensure_ascii=False)
+def carregar_warnings(): return carregar_json(ARQUIVO_WARN)
+def salvar_warnings(dados): salvar_json_atomico(ARQUIVO_WARN, dados)
 
 # ==============================
 # SISTEMA DE DROPDOWNS
 # ==============================
-def carregar_dropdowns():
-    if os.path.exists(ARQUIVO_DROPDOWNS):
-        with open(ARQUIVO_DROPDOWNS, "r", encoding="utf-8") as f:
-            return json.load(f)
-    return {}
-
-def salvar_dropdowns(dados):
-    with open(ARQUIVO_DROPDOWNS, "w", encoding="utf-8") as f:
-        json.dump(dados, f, indent=2, ensure_ascii=False)
+def carregar_dropdowns(): return carregar_json(ARQUIVO_DROPDOWNS)
+def salvar_dropdowns(dados): salvar_json_atomico(ARQUIVO_DROPDOWNS, dados)
 
 def gerar_id_dropdown():
     import uuid
@@ -720,15 +707,8 @@ def gerar_id_dropdown():
 # ==============================
 # SISTEMA DE ENTRADA / SAÍDA
 # ==============================
-def carregar_entrada_saida():
-    if os.path.exists(ARQUIVO_ENTRADA_SAIDA):
-        with open(ARQUIVO_ENTRADA_SAIDA, "r", encoding="utf-8") as f:
-            return json.load(f)
-    return {}
-
-def salvar_entrada_saida(dados):
-    with open(ARQUIVO_ENTRADA_SAIDA, "w", encoding="utf-8") as f:
-        json.dump(dados, f, indent=2, ensure_ascii=False)
+def carregar_entrada_saida(): return carregar_json(ARQUIVO_ENTRADA_SAIDA)
+def salvar_entrada_saida(dados): salvar_json_atomico(ARQUIVO_ENTRADA_SAIDA, dados)
 
 # ==============================
 # CLASSES DE DROPDOWN
@@ -739,19 +719,12 @@ class CustomDropdown(discord.ui.Select):
         for op in opcoes:
             options.append(
                 discord.SelectOption(
-                    label=op["label"],
-                    value=op["value"],
+                    label=op["label"], value=op["value"],
                     description=op.get("description") or None,
                     emoji=op.get("emoji") or None,
                 )
             )
-        super().__init__(
-            placeholder=placeholder,
-            min_values=1,
-            max_values=1,
-            options=options,
-            custom_id=custom_id,
-        )
+        super().__init__(placeholder=placeholder, min_values=1, max_values=1, options=options, custom_id=custom_id)
 
     async def callback(self, interaction: discord.Interaction):
         if not interaction.guild:
@@ -771,11 +744,9 @@ class CustomDropdown(discord.ui.Select):
             return
 
         cargos_ids = opcao.get("cargos", [])
-        cargos_dados = []
-        cargos_falha = []
+        cargos_dados, cargos_falha = [], []
         for cid in cargos_ids:
-            try:
-                rid = int(cid)
+            try: rid = int(cid)
             except (ValueError, TypeError):
                 cargos_falha.append(f"ID inválido: {cid}")
                 continue
@@ -797,8 +768,7 @@ class CustomDropdown(discord.ui.Select):
                 + (f"**Cargos recebidos:** {', '.join(cargos_dados)}" if cargos_dados else "")
                 + (f"\n**Falha ao dar:** {', '.join(cargos_falha)}" if cargos_falha else "")
             ),
-            color=cor,
-            timestamp=datetime.datetime.now(datetime.timezone.utc),
+            color=cor, timestamp=datetime.datetime.now(datetime.timezone.utc),
         )
         embed.set_footer(text=FOOTER)
         await interaction.response.send_message(embed=embed, ephemeral=True)
@@ -806,8 +776,7 @@ class CustomDropdown(discord.ui.Select):
 
 def construir_embed_dropdown(config: dict) -> discord.Embed:
     embed = discord.Embed(
-        title=config["titulo"],
-        description=config["descricao"] or "_Sem descrição_",
+        title=config["titulo"], description=config["descricao"] or "_Sem descrição_",
         color=discord.Color(int(config["cor"])),
         timestamp=datetime.datetime.now(datetime.timezone.utc),
     )
@@ -836,26 +805,15 @@ bot = commands.Bot(command_prefix='!', intents=intents)
 def make_select_view(custom_id, dados_dict, placeholder, emoji, timeout=None):
     class DynamicSelect(discord.ui.Select):
         def __init__(self):
-            options = [
-                discord.SelectOption(label=nome, emoji=emoji, description="Ver conteúdo")
-                for nome in dados_dict.keys()
-            ]
-            super().__init__(
-                placeholder=placeholder,
-                min_values=1,
-                max_values=1,
-                options=options,
-                custom_id=custom_id,
-            )
+            options = [discord.SelectOption(label=nome, emoji=emoji, description="Ver conteúdo") for nome in dados_dict.keys()]
+            super().__init__(placeholder=placeholder, min_values=1, max_values=1, options=options, custom_id=custom_id)
 
         async def callback(self, interaction: discord.Interaction):
             parte = self.values[0]
             info = dados_dict[parte]
             embed = discord.Embed(
-                title=info["titulo"],
-                description=info["texto"],
-                color=COR_SANGUE,
-                timestamp=datetime.datetime.now(datetime.timezone.utc),
+                title=info["titulo"], description=info["texto"],
+                color=COR_SANGUE, timestamp=datetime.datetime.now(datetime.timezone.utc),
             )
             embed.set_footer(text=FOOTER)
             await interaction.response.send_message(embed=embed, ephemeral=True)
@@ -870,32 +828,15 @@ def make_select_view(custom_id, dados_dict, placeholder, emoji, timeout=None):
 
 class PercursoSelect(discord.ui.Select):
     def __init__(self):
-        options = [
-            discord.SelectOption(label=nome, emoji="🏁", description="Ver cargos e tempos")
-            for nome in PERCURSOS.keys()
-        ]
-        super().__init__(
-            placeholder="Escolha um percurso...",
-            min_values=1,
-            max_values=1,
-            options=options,
-            custom_id="menu_percurso",
-        )
+        options = [discord.SelectOption(label=nome, emoji="🏁", description="Ver cargos e tempos") for nome in PERCURSOS.keys()]
+        super().__init__(placeholder="Escolha um percurso...", min_values=1, max_values=1, options=options, custom_id="menu_percurso")
 
     async def callback(self, interaction: discord.Interaction):
         percurso_escolhido = self.values[0]
         cargos = PERCURSOS[percurso_escolhido]
-        embed = discord.Embed(
-            title=f"🏁 {percurso_escolhido}",
-            color=COR_SANGUE,
-            timestamp=datetime.datetime.now(datetime.timezone.utc),
-        )
+        embed = discord.Embed(title=f"🏁 {percurso_escolhido}", color=COR_SANGUE, timestamp=datetime.datetime.now(datetime.timezone.utc))
         for cargo, info in cargos.items():
-            embed.add_field(
-                name=f"▪️ {cargo}",
-                value=f"⏱️ **Tempo:** {info['tempo']}\n🎯 **Nota mínima:** {info['nota']}",
-                inline=False,
-            )
+            embed.add_field(name=f"▪️ {cargo}", value=f"⏱️ **Tempo:** {info['tempo']}\n🎯 **Nota mínima:** {info['nota']}", inline=False)
         embed.set_footer(text=FOOTER)
         await interaction.response.send_message(embed=embed, ephemeral=True)
 
@@ -912,26 +853,13 @@ OrdemUnidaView = make_select_view("menu_ordem_unida", ORDEM_UNIDA, "Escolha uma 
 
 class RequisitosSelect(discord.ui.Select):
     def __init__(self):
-        options = [
-            discord.SelectOption(label=nome, emoji="📌", description="Ver patente e requisitos")
-            for nome in REQUISITOS.keys()
-        ]
-        super().__init__(
-            placeholder="Escolha um órgão...",
-            min_values=1,
-            max_values=1,
-            options=options,
-            custom_id="menu_requisitos",
-        )
+        options = [discord.SelectOption(label=nome, emoji="📌", description="Ver patente e requisitos") for nome in REQUISITOS.keys()]
+        super().__init__(placeholder="Escolha um órgão...", min_values=1, max_values=1, options=options, custom_id="menu_requisitos")
 
     async def callback(self, interaction: discord.Interaction):
         orgao = self.values[0]
         info = REQUISITOS[orgao]
-        embed = discord.Embed(
-            title=f"📌 Requisitos — {orgao}",
-            color=COR_SANGUE,
-            timestamp=datetime.datetime.now(datetime.timezone.utc),
-        )
+        embed = discord.Embed(title=f"📌 Requisitos — {orgao}", color=COR_SANGUE, timestamp=datetime.datetime.now(datetime.timezone.utc))
         embed.add_field(name="🎖️ Patente necessária", value=info["patente"], inline=False)
         embed.add_field(name="✅ Requisitos", value=formatar_lista_req(info["requisitos"]), inline=False)
         for titulo, itens in info.get("extras", {}).items():
@@ -955,7 +883,7 @@ TarefasView = make_select_view("menu_tarefas", TAREFAS_DADOS, "Escolha uma categ
 VedacaoView = make_select_view("menu_vedacao", VEDACAO_DADOS, "Escolha uma parte da Vedação...", "🚫")
 
 # ==============================
-# SETUP HOOK
+# SETUP HOOK (sync movido p/ cá)
 # ==============================
 @bot.event
 async def setup_hook():
@@ -981,6 +909,12 @@ async def setup_hook():
         except Exception as e:
             print(f"❌ Erro ao registrar dropdown {cid}: {e}")
 
+    try:
+        synced = await bot.tree.sync()
+        print(f"✅ {len(synced)} comandos slash sincronizados.")
+    except Exception as e:
+        print(f"❌ Erro ao sincronizar slash commands: {e}")
+
 # ==============================
 # EVENTOS
 # ==============================
@@ -988,11 +922,6 @@ async def setup_hook():
 async def on_ready():
     print(f"🤖 Bot online como {bot.user}")
     await bot.change_presence(activity=discord.Game(name="**VIDA LONGA ORDEM RUBRA!**"))
-    try:
-        synced = await bot.tree.sync()
-        print(f"✅ {len(synced)} comandos slash sincronizados.")
-    except Exception as e:
-        print(f"❌ Erro ao sincronizar slash commands: {e}")
 
 
 @bot.event
@@ -1003,8 +932,15 @@ async def on_message(message: discord.Message):
 
     await bot.process_commands(message)
 
+    # Só aplica autorole se realmente necessário (evita rate limit)
     try:
-        await aplicar_autorole_candidato(message.author, origem="primeira_mensagem")
+        if message.guild:
+            cargo_cand = message.guild.get_role(CARGO_CANDIDATO_ID)
+            if cargo_cand:
+                tem_cand = cargo_cand in message.author.roles
+                tem_maior = tem_cargo_maior_que(message.guild, CARGO_CANDIDATO_ID, message.author)
+                if (tem_cand and tem_maior) or (not tem_cand and not tem_maior):
+                    await aplicar_autorole_candidato(message.author, origem="primeira_mensagem")
     except Exception as e:
         print(f"[on_message/autorole] {e}")
 
@@ -1022,10 +958,8 @@ async def on_member_update(before: discord.Member, after: discord.Member):
     cargo_cand = after.guild.get_role(CARGO_CANDIDATO_ID)
     if not cargo_cand:
         return
-
     if cargo_cand not in after.roles:
         return
-
     if tem_cargo_maior_que(after.guild, CARGO_CANDIDATO_ID, after):
         try:
             await after.remove_roles(cargo_cand, reason="Autorole: recebeu cargo maior")
@@ -1040,54 +974,53 @@ async def on_member_join(member: discord.Member):
     guild_id = str(member.guild.id)
     config = dados.get(guild_id, {})
     canal_id = config.get("canal_entrada")
-    if not canal_id:
-        return
+    if not canal_id: return
     canal = member.guild.get_channel(canal_id)
-    if not canal:
-        return
+    if not canal: return
     embed = discord.Embed(
-        title="🎉 Bem-vindo(a)!",
-        description=f"Que bom te ver {member.mention}",
-        color=COR_SANGUE,
-        timestamp=datetime.datetime.now(datetime.timezone.utc),
+        title="🎉 Bem-vindo(a)!", description=f"Que bom te ver {member.mention}",
+        color=COR_SANGUE, timestamp=datetime.datetime.now(datetime.timezone.utc),
     )
     embed.set_image(url=member.display_avatar.url)
     embed.set_footer(text=FOOTER)
-    try:
-        await canal.send(embed=embed)
-    except Exception:
-        pass
+    try: await canal.send(embed=embed)
+    except Exception: pass
 
 
 @bot.event
 async def on_member_remove(member: discord.Member):
+    # Limpa sessão de JJ órfã
+    if member.id in JJ_SESSOES:
+        sessao = JJ_SESSOES.pop(member.id)
+        try:
+            canal = member.guild.get_channel(sessao["canal_id"])
+            if canal: await canal.delete(reason="Membro saiu do servidor")
+        except Exception:
+            pass
+
     dados = carregar_entrada_saida()
     guild_id = str(member.guild.id)
     config = dados.get(guild_id, {})
     canal_id = config.get("canal_saida")
-    if not canal_id:
-        return
+    if not canal_id: return
     canal = member.guild.get_channel(canal_id)
-    if not canal:
-        return
+    if not canal: return
     embed = discord.Embed(
-        title="😡 Até nunca mais!",
-        description=f"Vai mas não volta {member.mention} 😡",
-        color=COR_SANGUE,
-        timestamp=datetime.datetime.now(datetime.timezone.utc),
+        title="😡 Até nunca mais!", description=f"Vai mas não volta {member.mention} 😡",
+        color=COR_SANGUE, timestamp=datetime.datetime.now(datetime.timezone.utc),
     )
     embed.set_image(url=member.display_avatar.url)
     embed.set_footer(text=FOOTER)
-    try:
-        await canal.send(embed=embed)
-    except Exception:
-        pass
+    try: await canal.send(embed=embed)
+    except Exception: pass
 
 # ==============================
-# VERIFICAÇÃO DE STAFF
+# VERIFICAÇÃO DE STAFF (guarda DM)
 # ==============================
 def is_staff():
     async def predicate(interaction: discord.Interaction):
+        if interaction.guild is None:
+            return False
         if interaction.user.guild_permissions.administrator:
             return True
         role = interaction.guild.get_role(STAFF_ROLE_ID)
@@ -1104,8 +1037,7 @@ async def percurso(interaction: discord.Interaction):
     embed = discord.Embed(
         title="📋 Tabela de Percursos",
         description="Escolha um percurso no menu abaixo.\n\n" + "\n".join(f"🏁 {nome}" for nome in PERCURSOS.keys()),
-        color=COR_SANGUE,
-        timestamp=datetime.datetime.now(datetime.timezone.utc),
+        color=COR_SANGUE, timestamp=datetime.datetime.now(datetime.timezone.utc),
     )
     embed.set_footer(text=FOOTER)
     await interaction.response.send_message(embed=embed, view=PercursoView())
@@ -1114,10 +1046,8 @@ async def percurso(interaction: discord.Interaction):
 @bot.tree.command(name="regulamentacao", description="Consulta as regras de elegibilidade para Presidente e Vice")
 async def regulamentacao(interaction: discord.Interaction):
     embed = discord.Embed(
-        title="⚖️ Regulamentação de Elegibilidade",
-        description="Escolha uma categoria no menu abaixo.",
-        color=COR_SANGUE,
-        timestamp=datetime.datetime.now(datetime.timezone.utc),
+        title="⚖️ Regulamentação de Elegibilidade", description="Escolha uma categoria no menu abaixo.",
+        color=COR_SANGUE, timestamp=datetime.datetime.now(datetime.timezone.utc),
     )
     embed.set_footer(text=FOOTER)
     await interaction.response.send_message(embed=embed, view=RegulamentacaoView())
@@ -1126,10 +1056,8 @@ async def regulamentacao(interaction: discord.Interaction):
 @bot.tree.command(name="tarefas", description="Consulta as Tarefas, Funções e Explicações")
 async def tarefas(interaction: discord.Interaction):
     embed = discord.Embed(
-        title="📋 Tarefas, Funções e Explicações",
-        description="Escolha uma categoria no menu abaixo.",
-        color=COR_SANGUE,
-        timestamp=datetime.datetime.now(datetime.timezone.utc),
+        title="📋 Tarefas, Funções e Explicações", description="Escolha uma categoria no menu abaixo.",
+        color=COR_SANGUE, timestamp=datetime.datetime.now(datetime.timezone.utc),
     )
     embed.set_footer(text=FOOTER)
     await interaction.response.send_message(embed=embed, view=TarefasView())
@@ -1149,10 +1077,8 @@ ordem = app_commands.Group(name="ordem", description="Consultas da Ordem Rubra")
 @ordem.command(name="unida", description="Consulta o Manual de Ordem Unida por partes")
 async def ordem_unida(interaction: discord.Interaction):
     embed = discord.Embed(
-        title="🪖 Manual de Ordem Unida",
-        description="Escolha uma parte no menu abaixo.",
-        color=COR_SANGUE,
-        timestamp=datetime.datetime.now(datetime.timezone.utc),
+        title="🪖 Manual de Ordem Unida", description="Escolha uma parte no menu abaixo.",
+        color=COR_SANGUE, timestamp=datetime.datetime.now(datetime.timezone.utc),
     )
     embed.set_footer(text=FOOTER)
     await interaction.response.send_message(embed=embed, view=OrdemUnidaView())
@@ -1174,8 +1100,7 @@ async def nota(interaction: discord.Interaction, cargo: app_commands.Choice[str]
     embed = discord.Embed(
         title=f"🎯 Nota mínima — {cargo.value}",
         description=f"**{cargo.value}** precisa de **{valor}** para aprovação.",
-        color=COR_SANGUE,
-        timestamp=datetime.datetime.now(datetime.timezone.utc),
+        color=COR_SANGUE, timestamp=datetime.datetime.now(datetime.timezone.utc),
     )
     embed.set_footer(text=FOOTER)
     await interaction.response.send_message(embed=embed)
@@ -1184,29 +1109,20 @@ async def nota(interaction: discord.Interaction, cargo: app_commands.Choice[str]
 @bot.tree.command(name="cdp", description="Mostra a capacitação de patente de cada patente")
 async def cp(interaction: discord.Interaction):
     embed = discord.Embed(
-        title="📅 Capacitação de Patente",
-        description="Capacitação de cada patente:",
-        color=COR_SANGUE,
-        timestamp=datetime.datetime.now(datetime.timezone.utc),
+        title="📅 Capacitação de Patente", description="Capacitação de cada patente:",
+        color=COR_SANGUE, timestamp=datetime.datetime.now(datetime.timezone.utc),
     )
     for grupo, itens in CAPACITACAO.items():
-        embed.add_field(
-            name=f"| {grupo} |",
-            value="\n".join(formatar_linha_cp(item) for item in itens),
-            inline=False,
-        )
+        embed.add_field(name=f"| {grupo} |", value="\n".join(formatar_linha_cp(item) for item in itens), inline=False)
     embed.set_footer(text=FOOTER)
     await interaction.response.send_message(embed=embed)
 
 
 @bot.tree.command(name="hierarquia", description="Mostra a hierarquia completa do Exército")
 async def hierarquia(interaction: discord.Interaction):
-    texto = montar_texto_hierarquia()
     embed = discord.Embed(
-        title="🪖 Hierarquia do Exército",
-        description=texto[:4000],
-        color=COR_SANGUE,
-        timestamp=datetime.datetime.now(datetime.timezone.utc),
+        title="🪖 Hierarquia do Exército", description=montar_texto_hierarquia()[:4000],
+        color=COR_SANGUE, timestamp=datetime.datetime.now(datetime.timezone.utc),
     )
     embed.set_footer(text=FOOTER)
     await interaction.response.send_message(embed=embed)
@@ -1217,10 +1133,8 @@ historico = app_commands.Group(name="historico", description="Consultas do hist�
 @historico.command(name="presidencial", description="Histórico de Presidentes e Vice-Presidentes eleitos")
 async def historico_presidencial(interaction: discord.Interaction):
     embed = discord.Embed(
-        title="🗳️ Histórico Presidencial",
-        description="Escolha uma opção no menu abaixo.",
-        color=COR_SANGUE,
-        timestamp=datetime.datetime.now(datetime.timezone.utc),
+        title="🗳️ Histórico Presidencial", description="Escolha uma opção no menu abaixo.",
+        color=COR_SANGUE, timestamp=datetime.datetime.now(datetime.timezone.utc),
     )
     embed.set_footer(text=FOOTER)
     await interaction.response.send_message(embed=embed, view=HistoricoPresidencialView())
@@ -1246,10 +1160,8 @@ async def processos(interaction: discord.Interaction):
 @bot.tree.command(name="pronomes", description="Consulta os pronomes vigentes do Exército por categoria")
 async def pronomes(interaction: discord.Interaction):
     embed = discord.Embed(
-        title="🏷️ Pronomes Vigentes — EB do Apex",
-        description="Escolha uma categoria no menu abaixo.",
-        color=COR_SANGUE,
-        timestamp=datetime.datetime.now(datetime.timezone.utc),
+        title="🏷️ Pronomes Vigentes — EB do Apex", description="Escolha uma categoria no menu abaixo.",
+        color=COR_SANGUE, timestamp=datetime.datetime.now(datetime.timezone.utc),
     )
     embed.set_footer(text=FOOTER)
     await interaction.response.send_message(embed=embed, view=PronomesView())
@@ -1258,10 +1170,8 @@ async def pronomes(interaction: discord.Interaction):
 @bot.tree.command(name="normas", description="Consulta as Normas e Procedimentos de Arquivamentos Administrativos")
 async def normas(interaction: discord.Interaction):
     embed = discord.Embed(
-        title="🗂️ Normas e Procedimentos",
-        description="Escolha uma categoria no menu abaixo.",
-        color=COR_SANGUE,
-        timestamp=datetime.datetime.now(datetime.timezone.utc),
+        title="🗂️ Normas e Procedimentos", description="Escolha uma categoria no menu abaixo.",
+        color=COR_SANGUE, timestamp=datetime.datetime.now(datetime.timezone.utc),
     )
     embed.set_footer(text=FOOTER)
     await interaction.response.send_message(embed=embed, view=NormasView())
@@ -1279,10 +1189,8 @@ async def administrador(interaction: discord.Interaction):
 @bot.tree.command(name="vedacao", description="Consulta o manual de Vedação de Acessos e Exilados Permanentes")
 async def vedacao(interaction: discord.Interaction):
     embed = discord.Embed(
-        title="🚫 Vedação de Acessos e Critérios de Banimento",
-        description="Escolha uma parte no menu abaixo.",
-        color=COR_SANGUE,
-        timestamp=datetime.datetime.now(datetime.timezone.utc),
+        title="🚫 Vedação de Acessos e Critérios de Banimento", description="Escolha uma parte no menu abaixo.",
+        color=COR_SANGUE, timestamp=datetime.datetime.now(datetime.timezone.utc),
     )
     embed.set_footer(text=FOOTER)
     await interaction.response.send_message(embed=embed, view=VedacaoView())
@@ -1293,10 +1201,8 @@ manual = app_commands.Group(name="manual", description="Manuais do Exército Bra
 @manual.command(name="recruta", description="Consulta o Manual do Recruta por partes")
 async def manual_recruta(interaction: discord.Interaction):
     embed = discord.Embed(
-        title="📘 Manual do Recruta",
-        description="Escolha uma parte no menu abaixo.",
-        color=COR_SANGUE,
-        timestamp=datetime.datetime.now(datetime.timezone.utc),
+        title="📘 Manual do Recruta", description="Escolha uma parte no menu abaixo.",
+        color=COR_SANGUE, timestamp=datetime.datetime.now(datetime.timezone.utc),
     )
     embed.set_footer(text=FOOTER)
     await interaction.response.send_message(embed=embed, view=ManualRecrutaView())
@@ -1304,10 +1210,8 @@ async def manual_recruta(interaction: discord.Interaction):
 @manual.command(name="cabo", description="Consulta o Manual do Cabo por partes")
 async def manual_cabo(interaction: discord.Interaction):
     embed = discord.Embed(
-        title="📘 Manual do Cabo",
-        description="Escolha uma parte no menu abaixo.",
-        color=COR_SANGUE,
-        timestamp=datetime.datetime.now(datetime.timezone.utc),
+        title="📘 Manual do Cabo", description="Escolha uma parte no menu abaixo.",
+        color=COR_SANGUE, timestamp=datetime.datetime.now(datetime.timezone.utc),
     )
     embed.set_footer(text=FOOTER)
     await interaction.response.send_message(embed=embed, view=ManualCaboView())
@@ -1318,10 +1222,8 @@ bot.tree.add_command(manual)
 @bot.tree.command(name="requisitos", description="Consulta a patente e os requisitos de cada órgão")
 async def requisitos(interaction: discord.Interaction):
     embed = discord.Embed(
-        title="📌 Requisitos dos Órgãos",
-        description="Escolha um órgão no menu abaixo.",
-        color=COR_SANGUE,
-        timestamp=datetime.datetime.now(datetime.timezone.utc),
+        title="📌 Requisitos dos Órgãos", description="Escolha um órgão no menu abaixo.",
+        color=COR_SANGUE, timestamp=datetime.datetime.now(datetime.timezone.utc),
     )
     embed.set_footer(text=FOOTER)
     await interaction.response.send_message(embed=embed, view=RequisitosView())
@@ -1332,8 +1234,7 @@ async def lema(interaction: discord.Interaction):
     embed = discord.Embed(
         title="☀️ Lema da Ordem Rubra",
         description=f'*"{LEMA_TEXTO}"*\n\n**{LEMA_GRITO}**',
-        color=COR_SANGUE,
-        timestamp=datetime.datetime.now(datetime.timezone.utc),
+        color=COR_SANGUE, timestamp=datetime.datetime.now(datetime.timezone.utc),
     )
     embed.set_footer(text=FOOTER)
     await interaction.response.send_message(embed=embed)
@@ -1373,8 +1274,7 @@ def parsear_opcoes(opcoes_str: str) -> list:
     novas = []
     for bloco in opcoes_str.split(";"):
         bloco = bloco.strip()
-        if not bloco:
-            continue
+        if not bloco: continue
         if "|" not in bloco:
             raise ValueError(f"Bloco sem '|': `{bloco}`")
         label, cargos_str = bloco.split("|", 1)
@@ -1384,13 +1284,8 @@ def parsear_opcoes(opcoes_str: str) -> list:
         cargos = [c.strip() for c in cargos_str.split(",") if c.strip()]
         if not cargos:
             raise ValueError(f"Nenhum cargo em: `{bloco}`")
-        for c in cargos:
-            int(c)
-        novas.append({
-            "label": label,
-            "value": label.lower().replace(" ", "_")[:100],
-            "cargos": cargos,
-        })
+        for c in cargos: int(c)
+        novas.append({"label": label, "value": label.lower().replace(" ", "_")[:100], "cargos": cargos})
     if not novas:
         raise ValueError("Nenhuma opção válida encontrada.")
     return novas
@@ -1399,34 +1294,25 @@ def parsear_opcoes(opcoes_str: str) -> list:
 @dropdown.command(name="create", description="Cria e envia um dropdown")
 @is_staff()
 @app_commands.describe(
-    canal="Canal onde o dropdown será enviado",
-    titulo="Título do embed",
-    descricao="Descrição do embed",
-    placeholder="Texto exibido no dropdown",
+    canal="Canal onde o dropdown será enviado", titulo="Título do embed",
+    descricao="Descrição do embed", placeholder="Texto exibido no dropdown",
     cor_hex="Cor em hexadecimal (ex: B40000)",
     opcoes="(Opcional) Formato: Label|cargo1,cargo2;Label2|cargo3",
 )
 async def dropdown_create(
-    interaction: discord.Interaction,
-    canal: discord.TextChannel,
-    titulo: str,
-    descricao: str,
-    placeholder: str,
-    cor_hex: str,
-    opcoes: Optional[str] = None,
+    interaction: discord.Interaction, canal: discord.TextChannel, titulo: str,
+    descricao: str, placeholder: str, cor_hex: str, opcoes: Optional[str] = None,
 ):
     try:
         cor_int = int(cor_hex.replace("#", "").strip(), 16)
-        if not (0 <= cor_int <= 0xFFFFFF):
-            raise ValueError
+        if not (0 <= cor_int <= 0xFFFFFF): raise ValueError
     except ValueError:
         await interaction.response.send_message("❌ Cor inválida. Use hexadecimal, ex: `B40000`.", ephemeral=True)
         return
 
     opcoes_parsed = []
     if opcoes:
-        try:
-            opcoes_parsed = parsear_opcoes(opcoes)
+        try: opcoes_parsed = parsear_opcoes(opcoes)
         except Exception as e:
             await interaction.response.send_message(f"❌ Formato inválido: {e}", ephemeral=True)
             return
@@ -1434,13 +1320,8 @@ async def dropdown_create(
     cid = gerar_id_dropdown()
     dados = carregar_dropdowns()
     dados[cid] = {
-        "titulo": titulo,
-        "descricao": descricao,
-        "placeholder": placeholder,
-        "cor": cor_int,
-        "canal_id": canal.id,
-        "message_id": None,
-        "opcoes": opcoes_parsed,
+        "titulo": titulo, "descricao": descricao, "placeholder": placeholder,
+        "cor": cor_int, "canal_id": canal.id, "message_id": None, "opcoes": opcoes_parsed,
     }
 
     config = dados[cid]
@@ -1460,7 +1341,6 @@ async def dropdown_create(
     salvar_dropdowns(dados)
     if len(view.children) > 0:
         bot.add_view(view)
-
     await interaction.response.send_message(f"✅ Dropdown `{cid}` criado em {canal.mention}!", ephemeral=True)
 
 
@@ -1475,11 +1355,7 @@ async def dropdown_list(interaction: discord.Interaction):
     for cid, cfg in dados.items():
         canal = interaction.guild.get_channel(cfg["canal_id"])
         linhas.append(f"**`{cid}`** — {cfg['titulo']} (#{canal.name if canal else '?'}) — {len(cfg['opcoes'])} opções")
-    embed = discord.Embed(
-        title="🎛️ Dropdowns criados",
-        description="\n".join(linhas)[:4000],
-        color=COR_SANGUE,
-    )
+    embed = discord.Embed(title="🎛️ Dropdowns criados", description="\n".join(linhas)[:4000], color=COR_SANGUE)
     embed.set_footer(text=FOOTER)
     await interaction.response.send_message(embed=embed, ephemeral=True)
 
@@ -1513,8 +1389,7 @@ async def ban(interaction: discord.Interaction, membro: discord.Member, motivo: 
         embed = discord.Embed(
             title="🔴 Banimento Executado",
             description=f"**Membro:** {membro.mention}\n**Motivo:** {motivo}\n**Moderador:** {interaction.user.mention}",
-            color=COR_SANGUE,
-            timestamp=datetime.datetime.now(datetime.timezone.utc),
+            color=COR_SANGUE, timestamp=datetime.datetime.now(datetime.timezone.utc),
         )
         embed.set_footer(text=FOOTER)
         await interaction.response.send_message(embed=embed)
@@ -1534,8 +1409,7 @@ async def kick(interaction: discord.Interaction, membro: discord.Member, motivo:
         embed = discord.Embed(
             title="🟠 Expulsão Executada",
             description=f"**Membro:** {membro.mention}\n**Motivo:** {motivo}\n**Moderador:** {interaction.user.mention}",
-            color=COR_SANGUE,
-            timestamp=datetime.datetime.now(datetime.timezone.utc),
+            color=COR_SANGUE, timestamp=datetime.datetime.now(datetime.timezone.utc),
         )
         embed.set_footer(text=FOOTER)
         await interaction.response.send_message(embed=embed)
@@ -1547,23 +1421,17 @@ async def kick(interaction: discord.Interaction, membro: discord.Member, motivo:
 @is_staff()
 @app_commands.describe(membro="Membro a ser silenciado", duracao="Duração (ex: 10m, 1h, 1d)", motivo="Motivo")
 async def mute(interaction: discord.Interaction, membro: discord.Member, duracao: str, motivo: str = "Não especificado"):
-    padrao = re.compile(r"(\d+)([smhd])")
-    matches = list(padrao.finditer(duracao.lower()))
-    if not matches:
-        await interaction.response.send_message("❌ Formato inválido. Use: `10m`, `1h`, `2d`.")
+    dur_limpa = duracao.lower().replace(" ", "")
+    if not re.fullmatch(r"(\d+[smhd])+", dur_limpa):
+        await interaction.response.send_message("❌ Formato inválido. Use: `10m`, `1h`, `2d`.", ephemeral=True)
         return
     total = datetime.timedelta()
-    for m in matches:
-        valor = int(m.group(1))
-        unidade = m.group(2)
-        if unidade == 's':
-            total += datetime.timedelta(seconds=valor)
-        elif unidade == 'm':
-            total += datetime.timedelta(minutes=valor)
-        elif unidade == 'h':
-            total += datetime.timedelta(hours=valor)
-        elif unidade == 'd':
-            total += datetime.timedelta(days=valor)
+    for valor, unidade in re.findall(r"(\d+)([smhd])", dur_limpa):
+        v = int(valor)
+        if unidade == 's': total += datetime.timedelta(seconds=v)
+        elif unidade == 'm': total += datetime.timedelta(minutes=v)
+        elif unidade == 'h': total += datetime.timedelta(hours=v)
+        elif unidade == 'd': total += datetime.timedelta(days=v)
     if total > datetime.timedelta(days=28):
         await interaction.response.send_message("❌ Duração máxima: 28 dias.")
         return
@@ -1575,8 +1443,7 @@ async def mute(interaction: discord.Interaction, membro: discord.Member, duracao
         embed = discord.Embed(
             title="🟡 Membro Silenciado",
             description=f"**Membro:** {membro.mention}\n**Duração:** {duracao}\n**Motivo:** {motivo}\n**Moderador:** {interaction.user.mention}",
-            color=COR_SANGUE,
-            timestamp=datetime.datetime.now(datetime.timezone.utc),
+            color=COR_SANGUE, timestamp=datetime.datetime.now(datetime.timezone.utc),
         )
         embed.set_footer(text=FOOTER)
         await interaction.response.send_message(embed=embed)
@@ -1593,8 +1460,7 @@ async def unmute(interaction: discord.Interaction, membro: discord.Member):
         embed = discord.Embed(
             title="🔊 Membro Dessilenciado",
             description=f"**Membro:** {membro.mention}\n**Moderador:** {interaction.user.mention}",
-            color=COR_SANGUE,
-            timestamp=datetime.datetime.now(datetime.timezone.utc),
+            color=COR_SANGUE, timestamp=datetime.datetime.now(datetime.timezone.utc),
         )
         embed.set_footer(text=FOOTER)
         await interaction.response.send_message(embed=embed)
@@ -1612,8 +1478,7 @@ async def unban(interaction: discord.Interaction, user_id: str, motivo: str = "N
         embed = discord.Embed(
             title="🟢 Banimento Removido",
             description=f"**Usuário:** {user.mention} (`{user.id}`)\n**Motivo:** {motivo}\n**Moderador:** {interaction.user.mention}",
-            color=COR_SANGUE,
-            timestamp=datetime.datetime.now(datetime.timezone.utc),
+            color=COR_SANGUE, timestamp=datetime.datetime.now(datetime.timezone.utc),
         )
         embed.set_footer(text=FOOTER)
         await interaction.response.send_message(embed=embed)
@@ -1632,17 +1497,15 @@ async def warning(interaction: discord.Interaction, membro: discord.Member, moti
     user_id = str(membro.id)
     dados.setdefault(guild_id, {}).setdefault(user_id, [])
     dados[guild_id][user_id].append({
-        "motivo": motivo,
-        "moderador": str(interaction.user),
-        "data": datetime.datetime.now(datetime.timezone.utc).isoformat()
+        "motivo": motivo, "moderador": str(interaction.user),
+        "data": datetime.datetime.now(datetime.timezone.utc).isoformat(),
     })
     salvar_warnings(dados)
     total = len(dados[guild_id][user_id])
     embed = discord.Embed(
         title="⚠️ Advertência Registrada",
         description=f"**Membro:** {membro.mention}\n**Motivo:** {motivo}\n**Moderador:** {interaction.user.mention}\n**Total:** {total}",
-        color=COR_SANGUE,
-        timestamp=datetime.datetime.now(datetime.timezone.utc),
+        color=COR_SANGUE, timestamp=datetime.datetime.now(datetime.timezone.utc),
     )
     embed.set_footer(text=FOOTER)
     await interaction.response.send_message(embed=embed)
@@ -1665,11 +1528,7 @@ async def warnings(interaction: discord.Interaction, membro: discord.Member):
         return
     embed = discord.Embed(title=f"⚠️ Advertências de {membro.display_name}", color=COR_SANGUE)
     for i, w in enumerate(lista, 1):
-        embed.add_field(
-            name=f"#{i} — {w['data'][:10]}",
-            value=f"**Motivo:** {w['motivo']}\n**Por:** {w['moderador']}",
-            inline=False,
-        )
+        embed.add_field(name=f"#{i} — {w['data'][:10]}", value=f"**Motivo:** {w['motivo']}\n**Por:** {w['moderador']}", inline=False)
     embed.set_footer(text=FOOTER)
     await interaction.response.send_message(embed=embed)
 
@@ -1704,8 +1563,7 @@ async def clear(interaction: discord.Interaction, quantidade: int):
         embed = discord.Embed(
             title="🧹 Limpeza Executada",
             description=f"**Canal:** {interaction.channel.mention}\n**Mensagens apagadas:** {len(deletadas)}\n**Moderador:** {interaction.user.mention}",
-            color=COR_SANGUE,
-            timestamp=datetime.datetime.now(datetime.timezone.utc),
+            color=COR_SANGUE, timestamp=datetime.datetime.now(datetime.timezone.utc),
         )
         embed.set_footer(text=FOOTER)
         await interaction.followup.send(embed=embed, ephemeral=True)
@@ -1726,8 +1584,7 @@ async def clearuser(interaction: discord.Interaction, membro: discord.Member, qu
         embed = discord.Embed(
             title="🧹 Limpeza por Usuário",
             description=f"**Canal:** {interaction.channel.mention}\n**Usuário:** {membro.mention}\n**Mensagens apagadas:** {len(deletadas)}\n**Moderador:** {interaction.user.mention}",
-            color=COR_SANGUE,
-            timestamp=datetime.datetime.now(datetime.timezone.utc),
+            color=COR_SANGUE, timestamp=datetime.datetime.now(datetime.timezone.utc),
         )
         embed.set_footer(text=FOOTER)
         await interaction.followup.send(embed=embed, ephemeral=True)
@@ -1748,8 +1605,7 @@ async def clearbot(interaction: discord.Interaction, quantidade: int = 100):
         embed = discord.Embed(
             title="🧹 Limpeza de Bots",
             description=f"**Canal:** {interaction.channel.mention}\n**Mensagens apagadas:** {len(deletadas)}\n**Moderador:** {interaction.user.mention}",
-            color=COR_SANGUE,
-            timestamp=datetime.datetime.now(datetime.timezone.utc),
+            color=COR_SANGUE, timestamp=datetime.datetime.now(datetime.timezone.utc),
         )
         embed.set_footer(text=FOOTER)
         await interaction.followup.send(embed=embed, ephemeral=True)
@@ -1764,6 +1620,10 @@ class DupeConfirmView(discord.ui.View):
         super().__init__(timeout=60)
         self.autor_id = autor_id
         self.canal_original = canal_original
+
+    async def on_timeout(self):
+        for item in self.children:
+            item.disabled = True
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
         if interaction.user.id != self.autor_id:
@@ -1784,8 +1644,7 @@ class DupeConfirmView(discord.ui.View):
             embed = discord.Embed(
                 title="💥 Canal Duplicado",
                 description=f"Canal recriado.\n**Executor:** {interaction.user.mention}",
-                color=COR_SANGUE,
-                timestamp=datetime.datetime.now(datetime.timezone.utc),
+                color=COR_SANGUE, timestamp=datetime.datetime.now(datetime.timezone.utc),
             )
             embed.set_footer(text=FOOTER)
             await canal_novo.send(embed=embed)
@@ -1808,8 +1667,7 @@ async def dupe(interaction: discord.Interaction):
     embed = discord.Embed(
         title="💥 Confirmação de Dupe",
         description=f"Vai clonar {interaction.channel.mention} e apagar o original. Tem certeza?",
-        color=COR_SANGUE,
-        timestamp=datetime.datetime.now(datetime.timezone.utc),
+        color=COR_SANGUE, timestamp=datetime.datetime.now(datetime.timezone.utc),
     )
     embed.set_footer(text=FOOTER)
     view = DupeConfirmView(interaction.user.id, interaction.channel)
@@ -1872,8 +1730,7 @@ async def userinfo(interaction: discord.Interaction, membro: discord.Member = No
 async def serverinfo(interaction: discord.Interaction):
     g = interaction.guild
     embed = discord.Embed(title=f"🏰 {g.name}", color=COR_SANGUE)
-    if g.icon:
-        embed.set_thumbnail(url=g.icon.url)
+    if g.icon: embed.set_thumbnail(url=g.icon.url)
     embed.add_field(name="ID", value=g.id, inline=True)
     embed.add_field(name="Dono", value=g.owner.mention, inline=True)
     embed.add_field(name="Membros", value=g.member_count, inline=True)
@@ -1902,10 +1759,8 @@ async def saldo(interaction: discord.Interaction, membro: discord.Member = None)
     alvo = membro or interaction.user
     coins = get_saldo(alvo.id)
     embed = discord.Embed(
-        title="💰 Saldo — Glitchcoins",
-        description=f"{alvo.mention} possui **{coins:,} Glitchcoins** 🪙",
-        color=COR_SANGUE,
-        timestamp=datetime.datetime.now(datetime.timezone.utc),
+        title="💰 Saldo — Glitchcoins", description=f"{alvo.mention} possui **{coins:,} Glitchcoins** 🪙",
+        color=COR_SANGUE, timestamp=datetime.datetime.now(datetime.timezone.utc),
     )
     embed.set_footer(text=FOOTER)
     await interaction.response.send_message(embed=embed)
@@ -1925,8 +1780,7 @@ async def add_glitch(interaction: discord.Interaction, membro: discord.Member, q
     embed = discord.Embed(
         title="✅ Glitchcoins Adicionados",
         description=f"**{quantidade:,} Glitchcoins** adicionados para {membro.mention}.\nNovo saldo: **{novo_saldo:,} Glitchcoins** 🪙",
-        color=COR_SANGUE,
-        timestamp=datetime.datetime.now(datetime.timezone.utc),
+        color=COR_SANGUE, timestamp=datetime.datetime.now(datetime.timezone.utc),
     )
     embed.set_footer(text=FOOTER)
     await interaction.response.send_message(embed=embed)
@@ -1951,8 +1805,7 @@ async def remover_glitch(interaction: discord.Interaction, membro: discord.Membe
     embed = discord.Embed(
         title="🗑️ Glitchcoins Removidos",
         description=f"**{removido:,} Glitchcoins** removidos de {membro.mention}.\nNovo saldo: **{novo_saldo:,} Glitchcoins** 🪙",
-        color=COR_SANGUE,
-        timestamp=datetime.datetime.now(datetime.timezone.utc),
+        color=COR_SANGUE, timestamp=datetime.datetime.now(datetime.timezone.utc),
     )
     embed.set_footer(text=FOOTER)
     await interaction.response.send_message(embed=embed)
@@ -1988,15 +1841,13 @@ async def trabalhar(interaction: discord.Interaction):
         "Você treinou recrutas e foi recompensado",
         "Você participou de uma operação especial",
     ]
-
     embed = discord.Embed(
         title="💼 Trabalho Concluído!",
         description=(
             f"{random.choice(frases)} e recebeu **{ganho:,} Glitchcoins** 🪙\n\n"
             f"Saldo atual: **{get_saldo(interaction.user.id):,} Glitchcoins**"
         ),
-        color=COR_SANGUE,
-        timestamp=agora,
+        color=COR_SANGUE, timestamp=agora,
     )
     embed.set_footer(text=FOOTER)
     await interaction.response.send_message(embed=embed)
@@ -2006,23 +1857,36 @@ async def trabalhar(interaction: discord.Interaction):
 @app_commands.describe(quantidade="Quantidade para apostar (0 para bônus grátis)")
 async def apostar(interaction: discord.Interaction, quantidade: int):
     uid = interaction.user.id
-
     if quantidade < 0:
         await interaction.response.send_message("❌ A aposta não pode ser negativa.", ephemeral=True)
         return
 
     if quantidade == 0:
+        bonus_db = carregar_aposta_bonus()
+        uid_str = str(uid)
+        agora = datetime.datetime.now(datetime.timezone.utc)
+        if uid_str in bonus_db:
+            ultimo = datetime.datetime.fromisoformat(bonus_db[uid_str])
+            diff = (agora - ultimo).total_seconds()
+            if diff < 3600:
+                restante = int(3600 - diff)
+                await interaction.response.send_message(
+                    f"⏰ Bônus em cooldown! Aguarde **{restante // 60}m {restante % 60}s**.",
+                    ephemeral=True,
+                )
+                return
         bonus = random.randint(10, 100)
         add_saldo(uid, bonus)
+        bonus_db[uid_str] = agora.isoformat()
+        salvar_aposta_bonus(bonus_db)
         embed = discord.Embed(
             title="🎁 Bônus Grátis!",
             description=(
-                f"Você não tinha nada para apostar, mas a sorte sorriu!\n"
-                f"Recebeu **{bonus} Glitchcoins** de bônus grátis 🪙\n\n"
-                f"Saldo atual: **{get_saldo(uid):,} Glitchcoins**"
+                f"Você recebeu **{bonus} Glitchcoins** de bônus grátis 🪙\n\n"
+                f"Saldo atual: **{get_saldo(uid):,} Glitchcoins**\n"
+                f"_(Disponível novamente em 1 hora)_"
             ),
-            color=discord.Color.gold(),
-            timestamp=datetime.datetime.now(datetime.timezone.utc),
+            color=discord.Color.gold(), timestamp=agora,
         )
         embed.set_footer(text=FOOTER)
         await interaction.response.send_message(embed=embed)
@@ -2046,8 +1910,7 @@ async def apostar(interaction: discord.Interaction, quantidade: int):
                 f"Apostou: **{quantidade:,}** | Ganhou: **{ganho:,} Glitchcoins** 🪙\n\n"
                 f"Saldo atual: **{get_saldo(uid):,} Glitchcoins**"
             ),
-            color=discord.Color.green(),
-            timestamp=datetime.datetime.now(datetime.timezone.utc),
+            color=discord.Color.green(), timestamp=datetime.datetime.now(datetime.timezone.utc),
         )
     else:
         set_saldo(uid, saldo_atual - quantidade)
@@ -2058,10 +1921,8 @@ async def apostar(interaction: discord.Interaction, quantidade: int):
                 f"Perdeu: **{quantidade:,} Glitchcoins** 🪙\n\n"
                 f"Saldo atual: **{get_saldo(uid):,} Glitchcoins**"
             ),
-            color=discord.Color.red(),
-            timestamp=datetime.datetime.now(datetime.timezone.utc),
+            color=discord.Color.red(), timestamp=datetime.datetime.now(datetime.timezone.utc),
         )
-
     embed.set_footer(text=FOOTER)
     await interaction.response.send_message(embed=embed)
 
@@ -2074,51 +1935,36 @@ class CasamentoView(discord.ui.View):
         self.solicitante = solicitante
         self.alvo = alvo
 
+    async def on_timeout(self):
+        for item in self.children:
+            item.disabled = True
+
     @discord.ui.button(label="💍 Aceitar", style=discord.ButtonStyle.success)
     async def aceitar(self, interaction: discord.Interaction, button: discord.ui.Button):
         if interaction.user.id != self.alvo.id:
             await interaction.response.send_message("❌ Este pedido não é para você.", ephemeral=True)
             return
-
         saldo_sol = get_saldo(self.solicitante.id)
         saldo_alvo = get_saldo(self.alvo.id)
-
         if saldo_sol < 50000:
-            await interaction.response.send_message(
-                f"❌ {self.solicitante.mention} não tem mais 50.000 Glitchcoins para o casamento.", ephemeral=True
-            )
+            await interaction.response.send_message(f"❌ {self.solicitante.mention} não tem mais 50.000 Glitchcoins.", ephemeral=True)
             return
         if saldo_alvo < 50000:
-            await interaction.response.send_message(
-                "❌ Você não tem 50.000 Glitchcoins para o casamento.", ephemeral=True
-            )
+            await interaction.response.send_message("❌ Você não tem 50.000 Glitchcoins para o casamento.", ephemeral=True)
             return
-
-        for item in self.children:
-            item.disabled = True
-
+        for item in self.children: item.disabled = True
         set_saldo(self.solicitante.id, saldo_sol - 50000)
         set_saldo(self.alvo.id, saldo_alvo - 50000)
-
         casamentos = carregar_casamentos()
-        sid = str(self.solicitante.id)
-        aid = str(self.alvo.id)
-        casamentos.setdefault(sid, [])
-        casamentos.setdefault(aid, [])
-        if aid not in casamentos[sid]:
-            casamentos[sid].append(aid)
-        if sid not in casamentos[aid]:
-            casamentos[aid].append(sid)
+        sid = str(self.solicitante.id); aid = str(self.alvo.id)
+        casamentos.setdefault(sid, []); casamentos.setdefault(aid, [])
+        if aid not in casamentos[sid]: casamentos[sid].append(aid)
+        if sid not in casamentos[aid]: casamentos[aid].append(sid)
         salvar_casamentos(casamentos)
-
         embed = discord.Embed(
             title="💍 Casamento Realizado!",
-            description=(
-                f"🎊 {self.solicitante.mention} e {self.alvo.mention} agora são casados!\n\n"
-                f"Cada um gastou **50.000 Glitchcoins** pela cerimônia. 💕"
-            ),
-            color=discord.Color.pink(),
-            timestamp=datetime.datetime.now(datetime.timezone.utc),
+            description=f"🎊 {self.solicitante.mention} e {self.alvo.mention} agora são casados!\n\nCada um gastou **50.000 Glitchcoins**. 💕",
+            color=discord.Color.pink(), timestamp=datetime.datetime.now(datetime.timezone.utc),
         )
         embed.set_footer(text=FOOTER)
         await interaction.response.edit_message(embed=embed, view=self)
@@ -2128,13 +1974,11 @@ class CasamentoView(discord.ui.View):
         if interaction.user.id != self.alvo.id:
             await interaction.response.send_message("❌ Este pedido não é para você.", ephemeral=True)
             return
-        for item in self.children:
-            item.disabled = True
+        for item in self.children: item.disabled = True
         embed = discord.Embed(
             title="💔 Pedido Recusado",
             description=f"{self.alvo.mention} recusou o pedido de {self.solicitante.mention}.",
-            color=discord.Color.red(),
-            timestamp=datetime.datetime.now(datetime.timezone.utc),
+            color=discord.Color.red(), timestamp=datetime.datetime.now(datetime.timezone.utc),
         )
         embed.set_footer(text=FOOTER)
         await interaction.response.edit_message(embed=embed, view=self)
@@ -2149,21 +1993,14 @@ async def casar(interaction: discord.Interaction, membro: discord.Member):
     if membro.bot:
         await interaction.response.send_message("❌ Você não pode se casar com um bot.", ephemeral=True)
         return
-
     saldo_sol = get_saldo(interaction.user.id)
     saldo_alvo = get_saldo(membro.id)
-
     if saldo_sol < 50000:
-        await interaction.response.send_message(
-            f"❌ Você precisa de **50.000 Glitchcoins** para se casar. Você tem **{saldo_sol:,}**.", ephemeral=True
-        )
+        await interaction.response.send_message(f"❌ Você precisa de **50.000 Glitchcoins** para se casar. Você tem **{saldo_sol:,}**.", ephemeral=True)
         return
     if saldo_alvo < 50000:
-        await interaction.response.send_message(
-            f"❌ {membro.mention} precisa de **50.000 Glitchcoins** para se casar. Ele(a) tem **{saldo_alvo:,}**.", ephemeral=True
-        )
+        await interaction.response.send_message(f"❌ {membro.mention} precisa de **50.000 Glitchcoins** para se casar. Ele(a) tem **{saldo_alvo:,}**.", ephemeral=True)
         return
-
     view = CasamentoView(interaction.user, membro)
     embed = discord.Embed(
         title="💍 Pedido de Casamento!",
@@ -2172,8 +2009,7 @@ async def casar(interaction: discord.Interaction, membro: discord.Member):
             f"Ambos precisam ter **50.000 Glitchcoins** (serão descontados ao aceitar).\n\n"
             f"{membro.mention}, você aceita?"
         ),
-        color=discord.Color.pink(),
-        timestamp=datetime.datetime.now(datetime.timezone.utc),
+        color=discord.Color.pink(), timestamp=datetime.datetime.now(datetime.timezone.utc),
     )
     embed.set_footer(text=FOOTER)
     await interaction.response.send_message(embed=embed, view=view)
@@ -2185,23 +2021,17 @@ async def casamentos_cmd(interaction: discord.Interaction, membro: discord.Membe
     alvo = membro or interaction.user
     casamentos = carregar_casamentos()
     lista_ids = casamentos.get(str(alvo.id), [])
-
     if not lista_ids:
-        await interaction.response.send_message(
-            f"💔 {alvo.mention} não é casado(a) com ninguém.", ephemeral=True
-        )
+        await interaction.response.send_message(f"💔 {alvo.mention} não é casado(a) com ninguém.", ephemeral=True)
         return
-
     mencoes = []
     for uid in lista_ids:
         membro_casado = interaction.guild.get_member(int(uid))
         mencoes.append(membro_casado.mention if membro_casado else f"ID: {uid}")
-
     embed = discord.Embed(
         title="💍 Casamentos",
         description=f"{alvo.mention} é casado(a) com:\n" + "\n".join(f"💕 {m}" for m in mencoes),
-        color=discord.Color.pink(),
-        timestamp=datetime.datetime.now(datetime.timezone.utc),
+        color=discord.Color.pink(), timestamp=datetime.datetime.now(datetime.timezone.utc),
     )
     embed.set_footer(text=FOOTER)
     await interaction.response.send_message(embed=embed)
@@ -2222,6 +2052,11 @@ def obter_cargo_atual(membro: discord.Member):
                 return cargo
     return None
 
+def buscar_cargo_por_nome(guild: discord.Guild, nome: str):
+    exato = discord.utils.find(lambda r: r.name.lower() == nome.lower(), guild.roles)
+    if exato: return exato
+    return discord.utils.find(lambda r: nome.lower() in r.name.lower(), guild.roles)
+
 async def enviar_boletim(interaction: discord.Interaction, titulo: str, cor: discord.Color, texto: str):
     canal = interaction.guild.get_channel(CANAL_BOLETIM_ID)
     if not canal:
@@ -2231,14 +2066,12 @@ async def enviar_boletim(interaction: discord.Interaction, titulo: str, cor: dis
     await canal.send(embed=embed)
     return True
 
-# --- Comando /promover ---
+
 @bot.tree.command(name="promover", description="[STAFF] Promove um militar")
 @is_staff()
 @app_commands.describe(
-    membro="Militar a ser promovido", 
-    motivo="Motivo da promoção",
-    responsavel="Quem executou a promoção",
-    permissao="Quem autorizou a promoção"
+    membro="Militar a ser promovido", motivo="Motivo da promoção",
+    responsavel="Quem executou a promoção", permissao="Quem autorizou a promoção",
 )
 async def promover(interaction: discord.Interaction, membro: discord.Member, motivo: str, responsavel: discord.Member, permissao: discord.Member):
     await interaction.response.defer(ephemeral=True)
@@ -2251,15 +2084,13 @@ async def promover(interaction: discord.Interaction, membro: discord.Member, mot
         return await interaction.followup.send("❌ Já está no topo da hierarquia.", ephemeral=True)
 
     novo_nome = CARGOS_HIERARQUIA[idx + 1]
-    cargo_novo = discord.utils.get(interaction.guild.roles, name=lambda n: novo_nome.lower() in n.lower())
-    
+    cargo_novo = buscar_cargo_por_nome(interaction.guild, novo_nome)
     if not cargo_novo:
         return await interaction.followup.send(f"❌ Cargo `{novo_nome}` não encontrado.", ephemeral=True)
 
     try:
         await membro.remove_roles(cargo_atual)
         await membro.add_roles(cargo_novo)
-        
         icone = "<:fer_1:1559996825837248523>"
         texto = (
             f"[{icone}] **Relatório de Promoção!**\n\n"
@@ -2270,19 +2101,23 @@ async def promover(interaction: discord.Interaction, membro: discord.Member, mot
             f"[{icone}] **Motivo:** {motivo}\n\n"
             f"[{icone}] **Data:** {datetime.datetime.now().strftime('%d/%m/%Y')}"
         )
-        await enviar_boletim(interaction, "Relatório de Promoção!", discord.Color.green(), texto)
-        await interaction.followup.send(f"✅ {membro.mention} promovido(a) com sucesso para {cargo_novo.name}.", ephemeral=True)
+        ok = await enviar_boletim(interaction, "Relatório de Promoção!", discord.Color.green(), texto)
+        if not ok:
+            await interaction.followup.send(
+                f"⚠️ Ação executada, mas o canal de boletim (`{CANAL_BOLETIM_ID}`) não foi encontrado.",
+                ephemeral=True,
+            )
+            return
+        await interaction.followup.send(f"✅ {membro.mention} promovido(a) para {cargo_novo.name}.", ephemeral=True)
     except Exception as e:
         await interaction.followup.send(f"❌ Erro ao promover: {e}", ephemeral=True)
 
-# --- Comando /rebaixar ---
+
 @bot.tree.command(name="rebaixar", description="[STAFF] Rebaixa um militar na hierarquia")
 @is_staff()
 @app_commands.describe(
-    membro="Militar a ser rebaixado", 
-    motivo="Motivo do rebaixamento",
-    responsavel="Quem executou o rebaixamento",
-    permissao="Quem autorizou o rebaixamento"
+    membro="Militar a ser rebaixado", motivo="Motivo do rebaixamento",
+    responsavel="Quem executou o rebaixamento", permissao="Quem autorizou o rebaixamento",
 )
 async def rebaixar(interaction: discord.Interaction, membro: discord.Member, motivo: str, responsavel: discord.Member, permissao: discord.Member):
     await interaction.response.defer(ephemeral=True)
@@ -2295,15 +2130,13 @@ async def rebaixar(interaction: discord.Interaction, membro: discord.Member, mot
         return await interaction.followup.send("❌ Já está no menor cargo.", ephemeral=True)
 
     novo_nome = CARGOS_HIERARQUIA[idx - 1]
-    cargo_novo = discord.utils.get(interaction.guild.roles, name=lambda n: novo_nome.lower() in n.lower())
-    
+    cargo_novo = buscar_cargo_por_nome(interaction.guild, novo_nome)
     if not cargo_novo:
         return await interaction.followup.send(f"❌ Cargo `{novo_nome}` não encontrado.", ephemeral=True)
 
     try:
         await membro.remove_roles(cargo_atual)
         await membro.add_roles(cargo_novo)
-        
         icone = "<:fer_1:1559996825837248523>"
         texto = (
             f"[{icone}] **Relatório de Rebaixamento!**\n\n"
@@ -2314,8 +2147,14 @@ async def rebaixar(interaction: discord.Interaction, membro: discord.Member, mot
             f"[{icone}] **Motivo:** {motivo}\n\n"
             f"[{icone}] **Data:** {datetime.datetime.now().strftime('%d/%m/%Y')}"
         )
-        await enviar_boletim(interaction, "Relatório de Rebaixamento!", discord.Color.orange(), texto)
-        await interaction.followup.send(f"✅ {membro.mention} rebaixado(a) com sucesso para {cargo_novo.name}.", ephemeral=True)
+        ok = await enviar_boletim(interaction, "Relatório de Rebaixamento!", discord.Color.orange(), texto)
+        if not ok:
+            await interaction.followup.send(
+                f"⚠️ Ação executada, mas o canal de boletim (`{CANAL_BOLETIM_ID}`) não foi encontrado.",
+                ephemeral=True,
+            )
+            return
+        await interaction.followup.send(f"✅ {membro.mention} rebaixado(a) para {cargo_novo.name}.", ephemeral=True)
     except Exception as e:
         await interaction.followup.send(f"❌ Erro ao rebaixar: {e}", ephemeral=True)
 
@@ -2326,45 +2165,53 @@ async def rebaixar(interaction: discord.Interaction, membro: discord.Member, mot
 @bot.tree.command(name="punir", description="[STAFF] Registra uma punição de JJ's")
 @is_staff()
 @app_commands.describe(
-    membro="Militar a ser punido", 
-    motivo="Motivo da punição",
+    alvo="Militar (ID) ou Cargo (ID) a ser punido", motivo="Motivo da punição",
     tempo="Até quando deverá ser cumprida a punição (ex: Hoje às 00:00)",
-    jjs="Quantidade de JJ's",
-    canal_pagamento="Canal onde deverá pagar a punição",
-    responsavel="Quem executou a punição",
-    permissao="Quem autorizou a punição"
+    jjs="Quantidade de JJ's", responsavel="Quem executou a punição",
+    permissao="Quem autorizou a punição",
 )
 async def punir(
-    interaction: discord.Interaction, 
-    membro: discord.Member, 
-    motivo: str, 
-    tempo: str, 
-    jjs: int, 
-    canal_pagamento: discord.TextChannel,
-    responsavel: discord.Member, 
-    permissao: discord.Member
+    interaction: discord.Interaction, alvo: str, motivo: str, tempo: str,
+    jjs: int, responsavel: discord.Member, permissao: discord.Member,
 ):
     await interaction.response.defer(ephemeral=True)
-
     try:
+        membro_alvo, cargo_alvo = None, None
+        id_limpo = alvo.replace("<@", "").replace("&", "").replace(">", "").replace("!", "")
+        if id_limpo.isdigit():
+            membro_alvo = interaction.guild.get_member(int(id_limpo))
+            if not membro_alvo:
+                cargo_alvo = interaction.guild.get_role(int(id_limpo))
+        else:
+            membro_alvo = discord.utils.get(interaction.guild.members, name=alvo)
+            if not membro_alvo:
+                cargo_alvo = discord.utils.get(interaction.guild.roles, name=alvo)
+
+        if not membro_alvo and not cargo_alvo:
+            await interaction.followup.send(f"❌ Não encontrei nenhum membro ou cargo com `{alvo}`. Use o ID.", ephemeral=True)
+            return
+
+        mencao_alvo = membro_alvo.mention if membro_alvo else cargo_alvo.mention
         icone = "<:fer_1:1559996825837248523>"
         data_hoje = datetime.datetime.now().strftime("%d/%m/%Y")
-        
         texto_relatorio = (
             f"[{icone}] **Relatório de Punição!**\n\n"
             f"[{icone}] **Responsável:** {responsavel.mention}\n\n"
             f"[{icone}] **Permissão:** {permissao.mention}\n\n"
-            f"[{icone}] **Punido:** {membro.mention}\n\n"
+            f"[{icone}] **Punido:** {mencao_alvo}\n\n"
             f"[{icone}] **Motivo:** {motivo}\n\n"
             f"[{icone}] **Até quando deverá ser cumprida a punição:** {tempo}\n\n"
             f"[{icone}] **Punição:** {jjs} JJ's\n\n"
-            f"[{icone}] **Onde deverá pagar:** {canal_pagamento.mention}\n\n"
             f"[{icone}] **Data:** {data_hoje}\n\n"
             f"[{icone}] **Comprovação:** Não precisa."
         )
-        
-        await enviar_boletim(interaction, "Relatório de Punição!", COR_SANGUE, texto_relatorio)
-        
+        ok = await enviar_boletim(interaction, "Relatório de Punição!", COR_SANGUE, texto_relatorio)
+        if not ok:
+            await interaction.followup.send(
+                f"⚠️ Canal de boletim (`{CANAL_BOLETIM_ID}`) não encontrado.",
+                ephemeral=True,
+            )
+            return
         await interaction.followup.send(f"✅ Punição registrada com sucesso no boletim.", ephemeral=True)
     except Exception as e:
         await interaction.followup.send(f"❌ Erro ao registrar punição: {e}", ephemeral=True)
@@ -2376,10 +2223,8 @@ async def punir(
 @bot.tree.command(name="advertir", description="[STAFF] Aplica advertência automática e registra o relatório")
 @is_staff()
 @app_commands.describe(
-    membro="Militar a ser advertido", 
-    motivo="Motivo da advertência",
-    responsavel="Quem executou a advertência",
-    permissao="Quem autorizou a advertência"
+    membro="Militar a ser advertido", motivo="Motivo da advertência",
+    responsavel="Quem executou a advertência", permissao="Quem autorizou a advertência",
 )
 async def advertir(interaction: discord.Interaction, membro: discord.Member, motivo: str, responsavel: discord.Member, permissao: discord.Member):
     await interaction.response.defer(ephemeral=True)
@@ -2400,10 +2245,8 @@ async def advertir(interaction: discord.Interaction, membro: discord.Member, mot
 
     try:
         await membro.add_roles(cargo_add, reason=f"Advertência por {interaction.user}")
-        
         icone = "<:fer_1:1559996825837248523>"
         data_hoje = datetime.datetime.now().strftime("%d/%m/%Y")
-        
         texto_relatorio = (
             f"[{icone}] **Relatório de Advertência!**\n\n"
             f"[{icone}] **Responsável:** {responsavel.mention}\n\n"
@@ -2413,10 +2256,14 @@ async def advertir(interaction: discord.Interaction, membro: discord.Member, mot
             f"[{icone}] **Data:** {data_hoje}\n\n"
             f"[{icone}] **Comprovação:** Não precisa."
         )
-        
-        await enviar_boletim(interaction, "Relatório de Advertência!", COR_SANGUE, texto_relatorio)
+        ok = await enviar_boletim(interaction, "Relatório de Advertência!", COR_SANGUE, texto_relatorio)
+        if not ok:
+            await interaction.followup.send(
+                f"⚠️ Canal de boletim (`{CANAL_BOLETIM_ID}`) não encontrado.",
+                ephemeral=True,
+            )
+            return
         await interaction.followup.send(f"✅ Advertência aplicada com sucesso em {membro.mention}.", ephemeral=True)
-    
     except Exception as e:
         await interaction.followup.send(f"❌ Erro ao aplicar advertência: {e}", ephemeral=True)
 
@@ -2425,7 +2272,13 @@ async def advertir(interaction: discord.Interaction, membro: discord.Member, mot
 # ==============================
 @bot.tree.error
 async def on_app_command_error(interaction: discord.Interaction, error):
-    msg = "❌ Você não tem permissão para usar este comando." if isinstance(error, app_commands.CheckFailure) else f"❌ Erro: {error}"
+    if isinstance(error, app_commands.CommandOnCooldown):
+        msg = f"⏰ Aguarde {error.retry_after:.0f}s."
+    elif isinstance(error, app_commands.CheckFailure):
+        msg = "❌ Você não tem permissão para usar este comando."
+    else:
+        print(f"[erro] {error}")
+        msg = "❌ Erro interno. Tente novamente."
     try:
         if interaction.response.is_done():
             await interaction.followup.send(msg, ephemeral=True)
@@ -2439,5 +2292,8 @@ async def on_app_command_error(interaction: discord.Interaction, error):
 # ==============================
 if STAFF_ROLE_ID == 0:
     print("⚠️ STAFF_ROLE_ID não configurado no .env!")
+
+if not DISCORD_TOKEN:
+    raise SystemExit("❌ DISCORD_TOKEN ausente no .env ou nas variáveis do Railway!")
 
 bot.run(DISCORD_TOKEN)
